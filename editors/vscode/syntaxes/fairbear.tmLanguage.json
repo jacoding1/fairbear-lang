@@ -1,0 +1,135 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Fairbear",
+  "scopeName": "source.fairbear",
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string-double" },
+        { "include": "#string-single" },
+        { "include": "#definition" },
+        { "include": "#use" },
+        { "include": "#number" },
+        { "include": "#constant" },
+        { "include": "#keyword-control" },
+        { "include": "#keyword-declaration" },
+        { "include": "#keyword-operator" },
+        { "include": "#builtin-statement" },
+        { "include": "#type" },
+        { "include": "#call" },
+        { "include": "#operator" }
+      ]
+    },
+    "comment": {
+      "name": "comment.line.number-sign.fairbear",
+      "match": "#.*$"
+    },
+    "escape": {
+      "patterns": [
+        { "name": "constant.character.escape.fairbear", "match": "\\\\[ntr\\\\\"'{}]" },
+        { "name": "constant.character.escape.fairbear", "match": "\\{\\{|\\}\\}" },
+        { "name": "invalid.illegal.escape.fairbear", "match": "\\\\." }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.interpolation.fairbear",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.fairbear" } },
+      "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.fairbear" } },
+      "contentName": "meta.embedded.expression.fairbear",
+      "patterns": [{ "include": "#code" }]
+    },
+    "string-double": {
+      "name": "string.quoted.double.fairbear",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [{ "include": "#escape" }, { "include": "#interpolation" }]
+    },
+    "string-single": {
+      "name": "string.quoted.single.fairbear",
+      "begin": "'",
+      "end": "'|$",
+      "patterns": [{ "include": "#escape" }, { "include": "#interpolation" }]
+    },
+    "definition": {
+      "patterns": [
+        {
+          "match": "\\b(function)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.function.fairbear" },
+            "2": { "name": "entity.name.function.fairbear" }
+          }
+        },
+        {
+          "match": "\\b(structure|enum)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.fairbear" },
+            "2": { "name": "entity.name.type.fairbear" }
+          }
+        },
+        {
+          "match": "\\b(let|for each|for)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.fairbear" },
+            "2": { "name": "variable.other.declaration.fairbear" }
+          }
+        }
+      ]
+    },
+    "use": {
+      "match": "^\\s*(use)\\b",
+      "captures": { "1": { "name": "keyword.control.import.fairbear" } }
+    },
+    "number": {
+      "name": "constant.numeric.fairbear",
+      "match": "\\b\\d[\\d_]*(\\.\\d[\\d_]*)?\\b"
+    },
+    "constant": {
+      "name": "constant.language.boolean.fairbear",
+      "match": "\\b(true|false)\\b"
+    },
+    "keyword-control": {
+      "name": "keyword.control.fairbear",
+      "match": "\\b(if|else|while|repeat|times|forever|each|in|from|to|down|return|stop|skip|match|when|otherwise|program)\\b"
+    },
+    "keyword-declaration": {
+      "name": "storage.type.fairbear",
+      "match": "\\b(let|set|be|as|gives|function|structure|enum|list of)\\b|(?<=\\bbe\\s)(a|an)\\b"
+    },
+    "keyword-operator": {
+      "name": "keyword.operator.word.fairbear",
+      "match": "\\bis(\\s+not)?(\\s+(equal to|less than|greater than|at least|at most|more than|bigger than|smaller than|fewer than)(\\s+or equal to)?)?\\b|\\b(and|or|not|plus|minus|times|divided by|mod|contains)\\b"
+    },
+    "builtin-statement": {
+      "name": "support.function.builtin.fairbear",
+      "match": "\\b(print without newline|print|ask number|ask decimal|ask|add|remove item|remove|increase|decrease|by|sort|reverse|length of|random number)\\b"
+    },
+    "type": {
+      "patterns": [
+        { "name": "support.type.primitive.fairbear", "match": "\\b(Number|Decimal|Text|Boolean)\\b" },
+        { "name": "entity.name.type.fairbear", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" }
+      ]
+    },
+    "call": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.fairbear",
+          "match": "\\b(round|floor|ceiling|abs|sqrt|min|max|power|to_number|to_decimal|to_text|uppercase|lowercase|trim|split|join|decimals)(?=\\s*\\()"
+        },
+        {
+          "name": "entity.name.function.call.fairbear",
+          "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        }
+      ]
+    },
+    "operator": {
+      "patterns": [
+        { "name": "keyword.operator.fairbear", "match": "->|<=|>=|==|!=|[-+*/%<>=]" },
+        { "name": "punctuation.separator.fairbear", "match": "[,:.]" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,101 @@
+// Integration test: runs inside a real VS Code with the extension loaded.
+// Started by test/run-integration.js.
+"use strict";
+const vscode = require("vscode");
+const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function waitFor(fn, what, ms = 20000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const v = fn();
+    if (v) return v;
+    await sleep(100);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+exports.run = async function () {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fairbear-it-"));
+  fs.mkdirSync(path.join(dir, "lib"));
+  fs.writeFileSync(path.join(dir, "lib", "tools.farrin"), "function half(n as Number) -> Number:\n    return n / 2\n");
+  const main = path.join(dir, "main.farrin");
+  fs.writeFileSync(main, 'let score = 10\nprint scroe\n');
+  const results = [];
+  const check = (name, fn) => results.push([name, fn]);
+
+  const doc = await vscode.workspace.openTextDocument(main);
+  const editor = await vscode.window.showTextDocument(doc);
+
+  check("language is detected from .farrin", () => assert.strictEqual(doc.languageId, "fairbear"));
+
+  const diags = await waitFor(() => {
+    const d = vscode.languages.getDiagnostics(doc.uri);
+    return d.length ? d : null;
+  }, "a diagnostic for the typo");
+  check("typo is underlined with a friendly message + hint", () => {
+    assert.strictEqual(diags.length, 1);
+    assert.match(diags[0].message, /Undefined variable 'scroe'/);
+    assert.match(diags[0].message, /Hint: Did you mean 'score'\?/);
+    assert.deepStrictEqual([diags[0].range.start.line, diags[0].range.start.character, diags[0].range.end.character], [1, 6, 11]);
+    assert.strictEqual(diags[0].source, "Fairbear");
+  });
+
+  // fix it WITHOUT saving: the squiggle should go away as you type
+  await editor.edit((e) => e.replace(new vscode.Range(1, 6, 1, 11), "score"));
+  await waitFor(() => vscode.languages.getDiagnostics(doc.uri).length === 0, "the error to clear after fixing");
+  check("errors update as you type (unsaved text)", () => assert.ok(doc.isDirty));
+
+  // an error inside a used file shows up on that file
+  await editor.edit((e) => e.insert(new vscode.Position(0, 0), 'use "lib/tools"\n'));
+  const toolsUri = vscode.Uri.file(path.join(dir, "lib", "tools.farrin"));
+  const toolDiags = await waitFor(() => {
+    const d = vscode.languages.getDiagnostics(toolsUri);
+    return d.length ? d : null;
+  }, "a diagnostic in the used file");
+  check("problems in a used file are shown on that file", () => {
+    assert.match(toolDiags[0].message, /should be a Number, but this is a Decimal/);
+    assert.strictEqual(toolDiags[0].range.start.line, 1);
+  });
+
+  // hover help on a built-in
+  await editor.edit((e) => e.insert(new vscode.Position(3, 0), "print decimals(3.5, 2)\n"));
+  const hovers = await vscode.commands.executeCommand("vscode.executeHoverProvider", doc.uri, new vscode.Position(3, 8));
+  check("hover explains built-ins", () => {
+    const text = hovers.map((h) => h.contents.map((c) => c.value || c).join("")).join("");
+    assert.match(text, /decimals\(x, places\)/);
+  });
+
+  // commands are registered
+  const cmds = await vscode.commands.getCommands(true);
+  check("Run and Check commands exist", () => {
+    assert.ok(cmds.includes("fairbear.run"));
+    assert.ok(cmds.includes("fairbear.check"));
+  });
+
+  // Enter after a line ending in ':' indents
+  await editor.edit((e) => e.insert(new vscode.Position(4, 0), "if score is 10:"));
+  editor.selection = new vscode.Selection(4, 15, 4, 15);
+  await vscode.commands.executeCommand("type", { text: "\n" });
+  check("Enter after ':' indents the next line", () => assert.strictEqual(doc.lineAt(5).text, "    "));
+
+  let failed = 0;
+  for (const [name, fn] of results) {
+    try {
+      fn();
+      console.log(`[PASS] ${name}`);
+    } catch (e) {
+      failed++;
+      console.log(`[FAIL] ${name}\n       ${e.message}`);
+    }
+  }
+  await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (failed) throw new Error(`${failed} integration check(s) failed`);
+};

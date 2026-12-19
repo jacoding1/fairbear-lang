@@ -90,6 +90,17 @@ If a C compiler is available (gcc, clang, Visual Studio, or zig), `run`
 compiles your program to native code and caches it. Otherwise it uses the
 built-in interpreter. Both always give exactly the same results.
 
+## Editor support (VS Code)
+
+Install `editors/vscode/fairbear-0.1.0.vsix` from the Extensions panel (`...` > *Install from VSIX*), or run
+`code --install-extension editors/vscode/fairbear-0.1.0.vsix`. You get:
+
+- syntax colors (including code inside `{braces}` in text) and smart indentation after `:`
+- **friendly errors as you type**: the same messages and hints, underlined in your code
+- a **▶ Run** button (or **F5**), hover help for built-ins, and snippets (`if`, `for`, `function`... then Tab)
+
+If Fairbear isn't installed with pip, set *Fairbear: Path* in Settings to your `fairbear.py`.
+
 ## Learn it
 
 - **[LANGUAGE.md](LANGUAGE.md)** is the whole language on one page, with examples.

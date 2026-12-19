@@ -1,0 +1,67 @@
+{
+  "name": "fairbear",
+  "displayName": "Fairbear",
+  "description": "The Fairbear programming language: colors, friendly errors as you type, and a Run button.",
+  "version": "0.1.0",
+  "publisher": "fairbear",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/fairbear/fairbear" },
+  "icon": "icon.png",
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages", "Education"],
+  "main": "./extension.js",
+  "scripts": { "test": "node test/grammar.test.js", "package": "node scripts/package.js" },
+  "devDependencies": { "vscode-oniguruma": "^2.0.1", "vscode-textmate": "^9.0.0" },
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Colors and mistake-checking work everywhere (checking only reads your code). Running programs needs a trusted folder.",
+      "restrictedConfigurations": ["fairbear.path", "fairbear.python"]
+    }
+  },
+  "contributes": {
+    "languages": [{
+      "id": "fairbear",
+      "aliases": ["Fairbear", "fairbear"],
+      "extensions": [".farrin"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "fairbear",
+      "scopeName": "source.fairbear",
+      "path": "./syntaxes/fairbear.tmLanguage.json"
+    }],
+    "snippets": [{ "language": "fairbear", "path": "./snippets.json" }],
+    "commands": [
+      { "command": "fairbear.run", "title": "Run Fairbear Program", "category": "Fairbear", "icon": "$(play)" },
+      { "command": "fairbear.check", "title": "Check for Mistakes", "category": "Fairbear" }
+    ],
+    "menus": {
+      "editor/title/run": [{ "command": "fairbear.run", "when": "resourceLangId == fairbear", "group": "navigation" }]
+    },
+    "keybindings": [
+      { "command": "fairbear.run", "key": "f5", "when": "editorLangId == fairbear" }
+    ],
+    "configuration": {
+      "title": "Fairbear",
+      "properties": {
+        "fairbear.path": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "How to start Fairbear. Leave empty to use the `fairbear` command, or give the full path to `fairbear.py` from the Fairbear folder."
+        },
+        "fairbear.python": {
+          "type": "string",
+          "default": "",
+          "description": "Python to use when fairbear.path points to fairbear.py (default: python3, or python on Windows)."
+        },
+        "fairbear.checkAsYouType": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show mistakes while typing (otherwise only when saving)."
+        }
+      }
+    }
+  }
+}

@@ -27,3 +27,16 @@ jobs:
           python -m pip install ziglang
           $env:FAIRBEAR_CC = "python -m ziglang cc"
           python tests/run_tests.py
+
+  vscode-grammar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Grammar tests (same tokenizer as VS Code)
+        working-directory: editors/vscode
+        run: |
+          npm install --no-audit --no-fund
+          npm test

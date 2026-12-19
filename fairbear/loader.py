@@ -43,10 +43,11 @@ class Loader:
         rel = os.path.relpath(path, self.root)
         return path if rel.startswith("..") and os.path.isabs(path) else rel.replace(os.sep, "/")
 
-    def load(self, path: str) -> N.Program:
-        """Load the main program file; raises FairbearError(s) on problems."""
+    def load(self, path: str, source: str = None) -> N.Program:
+        """Load the main program file; raises FairbearError(s) on problems.
+        `source` overrides the file's contents (an editor's unsaved text)."""
         self.root = os.path.dirname(os.path.abspath(path))
-        self.files.append((path, self.read(path)))
+        self.files.append((path, self.read(path) if source is None else source))
         self.paths.append(os.path.abspath(path))
         self.seen[os.path.normcase(os.path.realpath(path))] = 0
         main = parse(self.files[0][1], 0)

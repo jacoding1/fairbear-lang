@@ -34,7 +34,9 @@ there's a choice, Fairbear takes the one a beginner would guess.
 ## 5. One toolchain
 - ✅ `fairbear run | build | check | c | new | doctor | test`
 - 📋 `fairbear fmt`: one true formatter
-- 📋 `fairbear langserver`: editor support (errors as you type, hover for types)
+- ✅ VS Code extension: colors, errors as you type, Run button, hover help, snippets
+- ✅ `fairbear check --json [--stdin]` for any editor to build on
+- 📋 Hover for the types of your own variables, go-to-definition
 
 ## 6. Programs grow up
 - ✅ Modules: `use "shapes.farrin"` splits programs across files, and errors name the file.

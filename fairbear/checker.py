@@ -189,8 +189,10 @@ class Checker:
         if ref.name == "Nothing":
             return NOTHING
         hint = None
-        if ref.name.lower() in TYPE_HINTS:
-            hint = f"In Fairbear this type is called {TYPE_HINTS[ref.name.lower()]}."
+        foreign = ref.name.lower() if ref.name.lower() in TYPE_HINTS else \
+            did_you_mean(ref.name.lower(), [k for k in TYPE_HINTS if len(k) > 3])
+        if foreign:
+            hint = f"In Fairbear this type is called {TYPE_HINTS[foreign]}."
         else:
             guess = did_you_mean(ref.name, list(PRIMS) + list(self.structs) + list(self.enums))
             hint = f"Did you mean '{guess}'?" if guess else \
