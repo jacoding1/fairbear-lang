@@ -118,6 +118,12 @@ def find_compiler() -> Optional[Tuple[str, List[str]]]:
         return "msvc", [shutil.which("cl")]
     if shutil.which("zig"):
         return "gcc", [shutil.which("zig"), "cc"]
+    try:  # `pip install ziglang` gives a complete C compiler on every OS
+        import importlib.util
+        if importlib.util.find_spec("ziglang") is not None:
+            return "gcc", [sys.executable, "-m", "ziglang", "cc"]
+    except (ImportError, ValueError):
+        pass
     return None
 
 
@@ -131,7 +137,9 @@ def compile_c(c_path: str, exe_path: str, sanitize: bool = False, quiet: bool = 
         cmd = prefix + ["/nologo", "/O2", "/std:c11", "/W0", "/utf-8", c_path,
                         f"/Fe{exe_path}", f"/Fo{obj_dir}{os.sep}", "/link", "/STACK:8388608"]
     else:
-        cmd = prefix + ["-std=c11", "-w", c_path, "-o", exe_path, "-lm"]
+        cmd = prefix + ["-std=c11", "-w", c_path, "-o", exe_path]
+        if not IS_WINDOWS:
+            cmd.append("-lm")
         cmd[len(prefix):len(prefix)] = ["-O1", "-g", "-fsanitize=address,undefined",
                                         "-fno-omit-frame-pointer"] if sanitize else ["-O2"]
         if not IS_WINDOWS:
@@ -178,11 +186,13 @@ NO_COMPILER_HELP = """\
 To build a stand-alone program, Fairbear needs a C compiler, and I couldn't find one.
 (You can still run programs any time with:  fairbear run your_program.farrin)
 
-How to get one:
-  Windows : install "w64devkit" or "MSYS2" (gcc), or Visual Studio Build Tools (cl),
-            then open a new terminal.
-  macOS   : run  xcode-select --install
-  Linux   : install gcc, e.g.  sudo apt install gcc
+Easiest way, on any computer:
+  python -m pip install ziglang
+
+Other ways:
+  Windows : Visual Studio Build Tools (cl), or "w64devkit" / MSYS2 (gcc)
+  macOS   : xcode-select --install
+  Linux   : sudo apt install gcc
 Then check with:  fairbear doctor"""
 
 

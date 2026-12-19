@@ -1,265 +1,137 @@
-# Fairbear Programming Language
+# Fairbear 🐻
 
-Fairbear is a new programming language with English-like syntax that compiles to C. This implementation includes a complete tokenizer, parser, AST, type checker, and C code generator with recent major improvements across enums and pattern matching.
+**Readable like English. Fast like C. Kind when you make a mistake.**
 
-## 🚀 Current Status: FUNCTIONAL ✅
+Fairbear is a programming language for people who want to make things without
+fighting the computer: beginners, kids, and anyone who has tried to learn to
+code before and hit a wall. It reads almost like plain English, it explains
+every mistake in plain English, and it turns your program into a real, fast,
+stand-alone app.
 
-Fairbear compiles and runs programs and has a comprehensive test suite.
-
-- Test pass rate: 100% (26/26 tests passing)
-
-## Features
-
-### Core Language Features
-- Deterministic, extensible parser with clear diagnostics
-- AST-based codegen to C with robust translation
-- Type checker with scope analysis and type inference
-- Cross-platform build system and CLI
-- Comprehensive positive and negative test suites
-
-### Recent Major Improvements ✨
-- ✅ Fixed switch case labels: proper C enum constants instead of comments
-- ✅ Fixed string concatenation: C-compatible `aurora_concat_text()` calls
-- ✅ Fixed array element access: correct retrieval for custom types
-- ✅ Enhanced enum handling: proper C tagged union syntax
-- ✅ Enum payload constructors: `Enum.Variant(expr)` and unqualified `Variant(expr)` (when unambiguous)
-- ✅ Match payload binding: `when Variant(name):` binds payload in the case body
-- ✅ Improved type inference: better print routing and expression types
-- ✅ New tests: enum constructors, match payload binding; refined negative tests
-
-### Syntax Support
-- Program entry: `program:`, function definitions with `->`
-- Variables: `let`, `set`
-- Control flow: `if / else if / else`, `while`
-- Jumps: `label`, `go to`, `return` (temporary)
-- Output: `print`, `print without newline`
-- Data types: `structure`, `enum`, arrays (`list of Type`)
-- Pattern matching: `match / when / otherwise` with payload binding (single binder)
-
-### Data Types
-- Primitive types: `Number` (i64), `Decimal` (f64), `Text` (UTF-8), `Boolean`
-- Arrays: `[1, 2, 3]`, `["hello", "world"]`, `[true, false]` with type-safe ops
-- Structures: product types with named fields and constructors
-- Enums: sum types with tagged unions and constructors
-- Pattern matching: by discriminant with optional payload binding
-
-### Array Operations
-- Array literals and dynamic operations: `add value to array`, `length of array`
-- Indexing: `array[index]`, `set array[index] to value`
-- For-each loops: `for each item in array:` with element type inference
-
-### Example: Structures
 ```fairbear
-structure Person:
-    name as Text
-    age as Number
+let name = ask "What is your name?"
+print "Hello, {name}!"
 
-program:
-    let john be a Person = Person("John", 30)
-    print john.name
+let secret = random number from 1 to 10
+repeat forever:
+    let guess = ask number "Guess my number:"
+    if guess is secret:
+        print "You got it!"
+        stop
+    else if guess is less than secret:
+        print "Higher!"
+    else:
+        print "Lower!"
 ```
 
-### Example: Enums and Basic Pattern Matching
-```fairbear
-enum Status:
-    Success
-    Error
+## Why Fairbear?
 
-program:
-    let result be a Status = Status.Success
-    match result:
-        when Success:
-            print "Operation succeeded"
-        when Error:
-            print "Operation failed"
-```
+|                         | Fairbear | Python | C |
+|-------------------------|:-:|:-:|:-:|
+| Reads like English      | ✅ | some | ❌ |
+| No setup to start       | ✅ | ✅ | ❌ |
+| Mistakes found **before** the program runs | ✅ | ❌ | some |
+| Error messages that teach | ✅ | some | ❌ |
+| Builds a stand-alone app | ✅ | ❌ | ✅ |
+| Native speed            | ✅ | ❌ | ✅ |
+| Can't crash or corrupt memory | ✅ | ✅ | ❌ |
 
-### Example: Enum Constructors
-```fairbear
-enum Result:
-    Success(Text)
-    Error(Text)
+- **Counting starts at 1.** The first item in a list is `my_list[1]`, like people count.
+- **Copies are copies.** `let b = a` gives `b` its own list. Changing `b` never secretly changes `a`.
+- **Numbers don't wrap around.** If a whole number gets too big, Fairbear stops and tells you, instead of quietly giving you a wrong answer.
+- **No crashes.** A program never hits a segfault, reads junk memory or leaks memory. If something goes wrong while it runs, you get a message like this:
 
-program:
-    # Unqualified (unambiguous) single-arg constructor
-    let a be a Result = Success("ok")
-    # Qualified constructor
-    let b be a Result = Result.Error("E")
-```
+  ```
+  Oops! Line 3: You asked for item 5, but the list only has 3 items.
+  ```
 
-### Example: Match Payload Binding
-```fairbear
-enum Message:
-    Text(Text)
-    Number(Number)
-    Empty
+- **Mistakes are caught early, with a hint:**
 
-program:
-    let m be a Message = Text("hi")
-    match m:
-        when Text(s):
-            print s     # "hi"
-        when Number(n):
-            print n
-        when Empty:
-            print "empty"
+  ```
+  Problem in game.farrin, line 2:
 
-    set m to Number(42)
-    match m:
-        when Text(s):
-            print s
-        when Number(n):
-            print n     # 42
-        when Empty:
-            print "empty"
+     2 | print scroe
+               ^^^^^
+  Undefined variable 'scroe'.
+  Hint: Did you mean 'score'?
+  ```
 
-    set m to Message.Empty
-    match m:
-        when Text(s):
-            print s
-        when Number(n):
-            print n
-        when Empty:
-            print "empty"
-```
+  It even recognizes habits from other languages (`def`, `elif`, `for x in`,
+  `=` in a condition, `String`, semicolons, curly quotes pasted from Word) and
+  shows the Fairbear way.
 
-## 🎮 Quick Start
+## Getting started
 
-### Using the CLI (recommended)
+You need **Python 3.8+**. Nothing else is needed to run programs.
+
 ```bash
-# Create a new project
-python aur.py new demo
-cd demo
-
-# Show version
-python ../aur.py version
-
-# Build and run the sample program
-python ../aur.py run src/main.farrin
-
-# Format (idempotent) or check in CI
-python ../aur.py fmt .           # writes changes
-python ../aur.py fmt . --check   # no writes, exit non-zero if changes needed
-
-# Run the test suite (from repo root)
-cd ..
-python aur.py test
-
-# Start the language server (experimental)
-python aur.py langserver
+python fairbear.py run examples/01_hello.farrin     # any computer
+fairbear run examples/01_hello.farrin                # Windows (fairbear.bat), or after installing
 ```
 
-#### Expert diagnostics (--expert)
-- Default mode prints teaching-first messages.
-- Use --expert to include stable error codes (see docs/error-codes.md).
+Install it as a command:
 
-Examples:
 ```bash
-# Check with expert diagnostics
-python aur.py check --expert tests/neg/match_exhaustiveness.farrin
-
-# Build with expert diagnostics
-python aur.py build --expert examples/hello.farrin
-
-# Run with expert diagnostics
-python aur.py run --expert examples/hello.farrin
+python -m pip install .            # gives you the `fairbear` command
+python -m pip install ".[native]"  # also installs a C compiler (zig), so you can build apps anywhere
 ```
 
-#### Optional: Pretty-print enum tags
-- By default, enums print their numeric discriminant (tag).
-- To print human-readable variant names, set a C define at build/run time.
+| Command | What it does |
+|---|---|
+| `fairbear run game.farrin` | run a program (`fairbear game.farrin` works too) |
+| `fairbear check game.farrin` | look for mistakes without running |
+| `fairbear build game.farrin` | make a stand-alone app (`game.exe` on Windows) |
+| `fairbear new my_game` | start a new project folder |
+| `fairbear doctor` | show what Fairbear found on this computer |
+| `fairbear c game.farrin` | show the C code Fairbear writes |
+| `fairbear test` | run Fairbear's own test suite |
 
-Unix/macOS:
-```bash
-AUR_CFLAGS="-DFAIRBEAR_ENUM_PRETTY=1" python ../aur.py run src/main.farrin
+If a C compiler is available (gcc, clang, Visual Studio, or zig), `run`
+compiles your program to native code and caches it. Otherwise it uses the
+built-in interpreter. Both always give exactly the same results.
+
+## Learn it
+
+- **[LANGUAGE.md](LANGUAGE.md)** is the whole language on one page, with examples.
+- **[examples/](examples/)** has ten small programs that build up from "Hello" to a text adventure.
+
+## How it works
+
+```
+your .farrin file
+   → lexer        (fairbear/lexer.py)       words, numbers, text, indentation
+   → parser       (fairbear/parser.py)      a syntax tree, plus "did you mean" for other languages
+   → checker      (fairbear/checker.py)     types, names, every mistake explained
+   → interpreter  (fairbear/interpreter.py) run right away, zero setup
+   → C generator  (fairbear/codegen_c.py)   one standalone C11 file
+        + runtime (fairbear/runtime/fairbear_runtime.h)  reference counting, copy-on-write,
+                                                          bounds and overflow checks
 ```
 
-Windows PowerShell:
-```powershell
-$env:AUR_CFLAGS="-DFAIRBEAR_ENUM_PRETTY=1"; python ..\aur.py run src\main.farrin
-```
-
-Windows cmd.exe:
-```bat
-set AUR_CFLAGS=-DFAIRBEAR_ENUM_PRETTY=1 && python ..\aur.py run src\main.farrin
-```
-
-### Direct Compiler Usage
-```bash
-# Compile Fairbear source to C
-python fairbearc.py <source.farrin> [output.c]
-
-# Compile C to executable
-gcc -std=c11 -O2 <output.c> runtime.c -o <program.exe>
-
-# Run your Fairbear program
-./<program.exe>
-```
+Memory safety comes from the design, not from luck. Values can never refer to
+themselves, so reference counting frees everything without a garbage
+collector. Copy-on-write makes "copies are copies" cheap. Every list access is
+bounds-checked, and whole-number math is overflow-checked.
 
 ## Testing
-Run the comprehensive test suite:
+
 ```bash
-python aur.py test
-# or
-python run_tests.py
-```
-Current Status: 26/26 tests passing (100% success rate)
-- Positive tests: structures, enums, arrays, pattern matching, constructors
-- Negative tests: diagnostics for invalid operator usage, invalid structures, non-boolean conditions, type mismatches, undefined variables, match exhaustiveness, tag-only binding error
-
-### Example: Field Access
-```fairbear
-structure Point:
-    x as Number
-    y as Number
-
-program:
-    let p be a Point = Point(10, 20)
-    print p.x    # 10
-    print p.y    # 20
+python tests/run_tests.py           # 90 tests; every program runs in BOTH backends
+python tests/run_tests.py --asan    # also under AddressSanitizer + UBSan (Linux/macOS)
+python tests/fuzz.py 200            # random programs: interpreter vs sanitized native
 ```
 
-### Example: Arrays and For-Each Loops
-```fairbear
-program:
-    # Create arrays of different types
-    let numbers be a list of Number = [1, 2, 3, 4, 5]
-    let languages be a list of Text = ["Fairbear", "Python", "C"]
-    let flags be a list of Boolean = [true, false, true]
-    
-    # For-each loops
-    print "Numbers:"
-    for each num in numbers:
-        print num
-    
-    print "Languages:"
-    for each lang in languages:
-        print lang
-    
-    # Dynamic array operations
-    add 6 to numbers
-    print "Array length: "
-    print length of numbers    # 6
-    
-    # Array indexing
-    print numbers[0]           # 1
-    set numbers[0] to 10
-    print numbers[0]           # 10
-```
+Every native test run also counts live heap objects and fails on any leak. CI
+(`.github/workflows/ci.yml`) runs the suite on Windows, macOS and Linux.
 
-## Try the Showcase Demo
-Experience the features with our comprehensive demo:
-```bash
-python fairbearc.py examples/showcase_demo.farrin showcase_demo.c
-gcc -std=c11 -O2 -I. showcase_demo.c runtime.c -o showcase_demo.exe
-./showcase_demo.exe
-```
+## History
 
-## Roadmap
-- ✅ Milestone 0: Stabilize & CI
-- ✅ Milestone 1: Type Checker (Core)
-- ✅ Milestone 2: Data Types v1 (Arrays, Records, Enums)
-- ✅ Milestone 3: Field access and constructor syntax
-- ✅ Milestone 4: Pattern matching + exhaustiveness
-- ✅ Milestone 4.6: Enum payload constructors + match payload binding (single-binder)
-- 📋 Future: Advanced pattern matching, modules, ownership/borrowing, enum pretty printing
+Fairbear began as an experiment that translated English-like code to C with
+text rewriting. Version 2 is a full rebuild with a real parser, type checker
+and memory-safe runtime. The original compiler, tests and docs are kept in
+[`legacy/`](legacy/). Programs written for the old version still run, except
+for `label` / `go to`, which were replaced by loops.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

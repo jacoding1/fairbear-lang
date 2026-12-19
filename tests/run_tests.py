@@ -96,6 +96,30 @@ def check_error(name):
     return name, []
 
 
+def check_docs():
+    """Every ```fairbear block in the docs must pass `fairbear check`."""
+    import re
+    import tempfile
+    results = []
+    for doc in ("LANGUAGE.md", "README.md"):
+        text = read(os.path.join(ROOT, doc)) or ""
+        for i, block in enumerate(re.findall(r"```fairbear\n(.*?)```", text, re.S)):
+            with tempfile.NamedTemporaryFile("w", suffix=".farrin", delete=False, encoding="utf-8") as fh:
+                fh.write(block)
+            res = subprocess.run(CLI + ["check", fh.name], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            os.remove(fh.name)
+            problems = [] if res.returncode == 0 else [block + res.stderr.decode("utf-8", "replace")]
+            results.append((f"docs:{doc}#{i + 1}", problems))
+    examples = os.path.join(ROOT, "examples")
+    for name in sorted(os.listdir(examples)):
+        if name.endswith(".farrin"):
+            res = subprocess.run(CLI + ["check", os.path.join(examples, name)],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            results.append((f"example:{name}", [] if res.returncode == 0 else
+                            [res.stderr.decode("utf-8", "replace")]))
+    return results
+
+
 def find_compiler():
     sys.path.insert(0, ROOT)
     from fairbear.cli import find_compiler as fc
@@ -131,6 +155,8 @@ def main():
         futures = [pool.submit(check_run, n, modes, args.update) for n in run_names]
         futures += [pool.submit(check_error, n) for n in err_names]
         results = [f.result() for f in futures]
+    if not args.filter:
+        results += check_docs()
     for name, problems in results:
         if problems:
             failed += 1

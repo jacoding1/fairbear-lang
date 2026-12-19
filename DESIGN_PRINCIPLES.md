@@ -1,32 +1,45 @@
 # Fairbear Design Principles
 
-Fairbear is built on these guiding principles:
+## 1. Accessibility first
+Plain-English syntax for people who find math-heavy, symbol-heavy languages
+hard, and especially for people who have struggled to move forward with
+programming before. Every feature has to be approachable on day one. When
+there's a choice, Fairbear takes the one a beginner would guess.
+- ✅ Words or symbols, your choice: `plus` or `+`, `is less than` or `<`.
+- ✅ Counting starts at 1. `else if`, `for each`, `repeat 3 times`, `stop`, `skip`.
+- ✅ No setup to start: the built-in interpreter needs only Python.
 
-## Accessibility First
-Plain-English syntax for those who find math-heavy languages difficult. Every feature must be approachable to new learners.
+## 2. Mistakes are lessons, not walls
+- ✅ Every error says *where* (with a caret under the exact spot), *what* went
+  wrong in plain English, and a *hint* for what to try next.
+- ✅ Many problems are reported at once, ordered by line.
+- ✅ Habits from other languages are recognized and translated (`def`, `elif`,
+  `String`, `=` in a condition, `break`, semicolons, curly quotes).
+- ✅ Runtime problems give a friendly `Oops! Line N: ...`, never a crash.
+- ✅ Expert mode (`--expert`) adds stable error codes.
 
-## Context-Aware Keywords
-Keywords are **minimal core + feature libraries**. Example: `route` only exists if `use feature Web.route` is imported.
+## 3. Safe by design
+- ✅ No crashes, no memory corruption, no leaks: reference counting plus
+  copy-on-write, with bounds and overflow checks. This is verified by
+  sanitizers and differential fuzzing.
+- ✅ Copies are copies (value semantics). Nothing changes behind your back.
+- ✅ Types are checked before the program runs. Fairbear only converts values
+  automatically when no information is lost (Number → Decimal, anything → Text
+  inside text).
 
-## Self-Documenting Code
-- Functions must declare **effects** (`pure`, `reads`, `mutates`).
-- Code is structured into **logical blocks** (setup, process, cleanup).
-- Side effects must be explicit.
+## 4. Fast like C
+- ✅ Programs compile to one standalone C11 file and a native executable.
+- ✅ The interpreter and native backend are tested to behave identically.
 
-## Deprecation & Codemods
-- Every deprecated feature comes with an **auto-refactor tool**.
-- Example: `goto` → codemod rewrites to `while` loop where safe.
+## 5. One toolchain
+- ✅ `fairbear run | build | check | c | new | doctor | test`
+- 📋 `fairbear fmt`: one true formatter
+- 📋 `fairbear langserver`: editor support (errors as you type, hover for types)
 
-## Tooling Promise
-Fairbear ships with **one official toolchain** (aur CLI):
-- `aur fmt` — one-true formatter (English ↔ symbols)
-- `aur test` — built-in test runner
-- `aur langserver` — minimal LSP day one
-- `aur lint` & `aur fix` — deterministic codemods
-- `aur doc` — self-documenting code output
-
-## Developer Ergonomics
-- Teaching-oriented errors by default
-- Expert mode toggle for pros
-- Meaningful error codes with hints
-- Editor integration via LSP
+## Planned (not built yet)
+- 📋 Modules: `use "shapes.farrin"` to split programs across files.
+- 📋 Effects as documentation: functions marked `pure` / `reads` / `changes`.
+- 📋 Feature libraries: words like `draw` or `route` only exist after
+  `use feature ...`, keeping the core small.
+- 📋 Graphics and sound for games, a "Fairbear Playground" in the browser.
+- 📋 Every removed feature ships with an automatic fixer (codemod).

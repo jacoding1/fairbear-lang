@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fairbear"
+version = "2.0.0"
+description = "A programming language that reads like English and runs like C."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.8"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Education",
+    "Topic :: Software Development :: Compilers",
+]
+
+[project.optional-dependencies]
+# a complete C compiler, so `fairbear build` works with no other setup
+native = ["ziglang"]
+
+[project.scripts]
+fairbear = "fairbear.cli:main"
+
+[tool.setuptools]
+packages = ["fairbear"]
+
+[tool.setuptools.package-data]
+fairbear = ["runtime/*.h"]

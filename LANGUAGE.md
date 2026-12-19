@@ -1,318 +1,295 @@
-# Fairbear Programming Language
+# The Fairbear Language
 
-Fairbear is an English‑like, memory‑safe, compiled language that transpiles to portable C (C11). It aims to be readable like English, compiled like C.
+Everything Fairbear can do, one idea at a time. Every example on this page
+really runs (the test suite checks them). Try them with `fairbear run`.
 
-Version: August 2025
+---
 
-## Design Goals
-- Clarity first: English‑like syntax that stays concise.
-- Memory‑safe without GC: safety through compile‑time checks (types now; ownership later).
-- Procedural / functional hybrid: structured control flow, pure functions encouraged.
-- Cross‑platform: Windows/macOS/Linux with standard C toolchains.
-- No surprises: simple performance model and friendly diagnostics.
+## 1. Printing
 
-## Scalar Types
-- Number → 64‑bit signed integer
-- Decimal → 64‑bit floating point
-- Text → UTF‑8 string
-- Boolean → true / false
-
-Notes:
-- No implicit coercions between Number and Decimal (explicit conversions TBD).
-- Printing is type‑directed at compile time.
-
-## Declarations & Assignment
 ```fairbear
-program:
-    let n be a Number = 10
-    set n to n plus 1
+print "Hello, world!"
+print 2 + 3
+print                                  # an empty line
+print without newline "No line break "
+print "after this"
 ```
-- let <name> be a <Type> = <expr> declares and optionally initializes.
-- set <name> to <expr> reassigns.
 
-## Expressions (Natural Operators)
-```
-is                  (==)    e.g., if x is 10
-is not equal to     (!=)
-is less than        (<)
-is greater than     (>)
-is less than or equal to   (<=)
-is greater than or equal to(>=)
-plus / minus / times / divided by
-and / or / not
-```
-- is equal to is accepted as an alias of is for readability.
+## 2. Variables
 
-## Control Flow
+A variable is a named box for a value. Make it with `let`, change it with `set`.
+
 ```fairbear
-if n is less than 5:
-    print "low"
-else if n is greater than 10:
-    print "high"
+let score = 0
+let name be "Ada"                      # `be` and `=` mean the same thing
+set score to score + 10
+increase score by 5
+decrease score                         # by 1
+score = 100                            # short form of `set`
+```
+
+You can say the type if you like. Fairbear usually works it out by itself:
+
+```fairbear
+let lives be a Number = 3
+let empty_names be a list of Text = []   # empty lists need a type
+```
+
+## 3. Kinds of values (types)
+
+| Type | Examples | Notes |
+|---|---|---|
+| `Number` | `42`, `-7`, `1_000_000` | whole numbers |
+| `Decimal` | `3.14`, `0.5` | numbers with a fractional part |
+| `Text` | `"hello"`, `'hi'` | words and sentences |
+| `Boolean` | `true`, `false` | yes/no |
+| `list of T` | `[1, 2, 3]` | many values of the same type |
+| your own | `Point(1, 2)`, `Circle(2.0)` | see structures and enums |
+
+A `Number` fits wherever a `Decimal` is needed. Going the other way, you
+choose how to round: `round(x)`, `floor(x)` or `ceiling(x)`.
+
+## 4. Math
+
+| Write | Or | Meaning |
+|---|---|---|
+| `a + b` | `a plus b` | add |
+| `a - b` | `a minus b` | subtract |
+| `a * b` | `a times b` | multiply |
+| `a / b` | `a divided by b` | divide (always gives a Decimal: `7 / 2` is `3.5`) |
+| `a mod b` | | remainder (`10 mod 3` is `1`) |
+
+Brackets work as usual: `(2 + 3) * 4`. Dividing by zero, or a whole number
+growing past 9223372036854775807, stops the program with a clear message
+instead of giving a wrong answer.
+
+## 5. Text
+
+```fairbear
+let name = "Ada"
+let age = 36
+print "Hello, {name}! Next year you'll be {age + 1}."   # anything can go in { }
+print "Hi " + name                                      # + joins text (and turns numbers into text)
+print length of name          # 3
+print name[1]                 # "A" (letters count from 1)
+print "{{braces}}"            # to show a real { or }, write it twice
+```
+
+Escapes: `\n` new line, `\t` tab, `\"` quote, `\\` backslash.
+
+## 6. Asking the user
+
+```fairbear
+let name = ask "What is your name?"
+let age = ask number "How old are you?"        # keeps asking until it gets a whole number
+let height = ask decimal "How tall are you?"
+```
+
+## 7. Making decisions
+
+```fairbear
+let score = 7
+if score is 10:
+    print "Perfect!"
+else if score is at least 5:
+    print "Good"
 else:
-    print "mid"
-
-while n is greater than 0:
-    print n
-    set n to n minus 1
+    print "Keep trying"
 ```
 
-## Functions
+Comparisons:
+
+| Words | Symbol |
+|---|---|
+| `is`, `is equal to` | `==` |
+| `is not`, `is not equal to` | `!=` |
+| `is less than`, `is smaller than`, `is fewer than` | `<` |
+| `is greater than`, `is more than`, `is bigger than` | `>` |
+| `is at most`, `is less than or equal to` | `<=` |
+| `is at least`, `is greater than or equal to` | `>=` |
+| `contains` | is it in the list / text? |
+
+Combine them with `and`, `or`, `not`:
+
 ```fairbear
-function add(a as Number, b as Number) -> Number:
-    return a plus b
+let age = 15
+let shopping = ["eggs", "bread"]
+if age is at least 13 and age is less than 20:
+    print "teenager"
+if not (shopping contains "milk"):
+    print "buy milk"
 ```
-- Parameters are typed with as.
-- Return type follows ->.
 
-## Printing
+Blocks are shown by **indenting** (4 spaces is recommended). A line that
+starts a block ends with `:`.
+
+## 8. Loops
+
 ```fairbear
-print "Hello, Fairbear!"
-print without newline "Value: "
-print n        # selects Number/Decimal/Text/Boolean helper based on static type
-```
-- print appends a newline; print without newline does not.
-- Printing a variable of a user‑defined type defaults to number printing; for enums this prints the tag value (numeric discriminant).
+repeat 3 times:
+    print "hip hip hooray"
 
-## Structures (Records)
+for i from 1 to 10:
+    print i
+
+for i from 10 down to 1:
+    print i
+
+for each name in ["Ann", "Bo", "Cy"]:
+    print "Hi {name}"
+
+for each letter in "hello":
+    print letter
+
+let lives = 3
+while lives is greater than 0:
+    decrease lives
+
+repeat forever:
+    let answer = ask "Type quit to stop:"
+    if answer is "quit":
+        stop                  # leave the loop
+    if answer is "":
+        skip                  # go to the next round
+    print "You said {answer}"
+```
+
+## 9. Lists
+
 ```fairbear
-structure Point:
-    x as Number
-    y as Number
-
-program:
-    let origin be a Point = Point(0, 0)
-    let p be a Point
-    set p to Point(5, 10)
-    print p.x    # 5
-    set p.y to 25
+let scores = [90, 72, 85]
+print scores[1]               # 90 (the first item is item 1)
+set scores[2] to 75
+add 100 to scores
+remove item 1 from scores     # by position
+remove 75 from scores         # by value (the first match)
+sort scores
+reverse scores
+print length of scores
+print scores contains 100
+let more = scores + [1, 2]    # join lists
 ```
-Semantics
-- structure Name introduces a product type.
-- Field access uses dot: p.x
-- Field assignment: set p.x to 42
-- Constructor sugar: Name(arg1, arg2, ...) constructs a struct literal with fields in declaration order; Name() zero‑initializes.
 
-Generated C
-- typedef struct { ... } Name;
-- Field access and assignment map directly to C struct access.
+Asking for an item that doesn't exist stops with a message like
+`You asked for item 5, but the list only has 3 items.`
 
-## Arrays
-- Generic, dynamically sized arrays with element type known at compile time.
-- Types: list of Number, list of Text, list of Decimal, list of Boolean, and list of CustomType.
+**Copies are copies.** After `let b = a`, changing `b` never changes `a`.
+The same goes for lists passed into functions, and for structures.
 
-Literals, Indexing, Ops
+## 10. Functions
+
 ```fairbear
-program:
-    let numbers be a list of Number = [1, 2, 3, 4, 5]
-    let langs be a list of Text = ["Fairbear", "C"]
-    print numbers[0]
-    set numbers[0] to 10
-    add 6 to numbers
-    print length of numbers
+function greet(name as Text):
+    print "Hello, {name}!"
 
-    for each n in numbers:
-        print n
+function square(n as Number) -> Number:
+    return n * n
+
+function average(xs as list of Number) gives Decimal:   # `gives` = `->`
+    let total = 0
+    for each x in xs:
+        increase total by x
+    return total / length of xs
+
+greet("Bear")
+print square(7)
 ```
 
-## Enums (Sum Types) + Constructors
+- Inputs always say their type: `name as Text`.
+- If a function gives something back, write the type after `->` (or `gives`).
+  Fairbear checks that every path ends with `return`.
+- Functions can call themselves (recursion).
+- A function only sees its own inputs and variables, so pass in what it needs.
+- In the main program, `return` ends the program early.
+
+## 11. Structures: your own types
+
 ```fairbear
-enum Status:
-    Success
-    Error
+structure Pet:
+    name as Text
+    age as Number
+    tricks as list of Text
 
-enum Result:
-    Success(Text)
-    Error(Text)
+let rex = Pet("Rex", 3, ["sit"])       # values in the same order as the fields
+print rex.name
+set rex.age to 4
+add "roll over" to rex.tricks
+print rex          # Pet(name: "Rex", age: 4, tricks: ["sit", "roll over"])
+
+let blank be a Pet                     # every field starts empty: "", 0, []
 ```
 
-Semantics
-- enum Name introduces a tagged union type with a closed set of variants.
-- Variants:
-  - Tag‑only: Success
-  - Payload‑carrying (single argument for now): Error(Text)
-- Declarations: let s be a Status
-- Default initialization: let x be a Name initializes to {0} (first variant tag).
+## 12. Enums and match: one of several kinds
 
-Constructors
-- Tag‑only literal (qualified): Name.Variant
-  - Status.Success
-- Payload constructors (supported):
-  - Qualified: Result.Error("E")
-  - Unqualified (when unambiguous): Success("ok")
-    - Unqualified variant constructors are permitted if the variant name belongs to exactly one enum in scope.
-- C literal shape (example):
-  - (Result){ .tag = RESULT_ERROR, .data.error = "E" }
-
-Printing
-- Printing an enum variable prints its tag (numeric discriminant) via e.tag semantics in generated C.
-
-Generated C (shape)
-```c
-typedef enum { NAME_VARIANT0 = 0, ... } Name_Tag;
-typedef struct {
-    Name_Tag tag;
-    union {
-        /* one field per payload-carrying variant */
-        /* e.g., Text error; */
-    } data;
-} Name;
-```
-
-## Pattern Matching (with payload binding)
 ```fairbear
-enum Message:
-    Text(Text)
-    Number(Number)
-    Empty
+enum Shape:
+    Circle(Decimal)
+    Rectangle(Decimal, Decimal)
+    Dot
 
-program:
-    let m be a Message = Text("hi")
-    match m:
-        when Text(s):
-            print s
-        when Number(n):
-            print n
-        when Empty:
-            print "empty"
+function area(s as Shape) -> Decimal:
+    match s:
+        when Circle(radius):
+            return 3.14159 * radius * radius
+        when Rectangle(w, h):
+            return w * h
+        when Dot:
+            return 0
+
+print area(Circle(2.0))
+print area(Shape.Dot)                  # Enum.Variant also works
 ```
 
-Semantics
-- The scrutinee must have an enum type.
-- Cases compare the discriminant; when Variant(name) binds the payload (if present) to name for the case body.
-- Exhaustiveness:
-  - If otherwise is omitted, all variants must be covered (or provide otherwise).
-  - Compiler reports non‑exhaustive matches with specific missing variants.
+Fairbear checks that a `match` handles **every** variant. If you don't want
+to list them all, add `otherwise:`.
 
-Rules
-- Binding only allowed for payload‑carrying variants; when Empty(x): is a compile error for tag‑only variants.
-- Multiple binders and nested patterns are not supported yet (single‑binder only, one‑argument variants).
+`match` also works on numbers, text and booleans. Those need `otherwise:`:
 
-## Boolean Operations
 ```fairbear
-program:
-    let is_sunny be a Boolean = true
-    let is_warm be a Boolean = false
-    let temp be a Number = 25
-
-    let nice_weather be a Boolean = is_sunny and is_warm
-    let go_outside be a Boolean = is_sunny or temp is greater than 20
-
-    if go_outside:
-        print "Let's go outside!"
-    else:
-        print "Stay inside today."
+match ask "Continue?":
+    when "yes":
+        print "Great"
+    when "no":
+        print "Bye"
+    otherwise:
+        print "Please say yes or no"
 ```
 
-## (Temporary) Jumps
+## 13. Built-in functions
+
+| Function | Gives back |
+|---|---|
+| `round(x)`, `floor(x)`, `ceiling(x)` | a whole Number |
+| `abs(x)` | the number without its sign |
+| `sqrt(x)` | the square root (Decimal) |
+| `min(a, b)`, `max(a, b)` | the smaller / bigger number |
+| `power(a, b)` | `a` to the power `b` |
+| `to_number(text)`, `to_decimal(x)`, `to_text(x)` | conversions |
+| `uppercase(t)`, `lowercase(t)`, `trim(t)` | changed text |
+| `split(text, ",")` | a list of Text |
+| `join(list, ", ")` | one Text |
+| `random number from 1 to 6` | a random whole Number |
+
+Set the environment variable `FAIRBEAR_SEED` to get the same "random"
+numbers every run, which is useful for tests.
+
+## 14. Comments
+
 ```fairbear
-label again:
-print "tick"
-go to again
-```
-- go to exists for MVP/debug and will be deprecated after structured features mature.
-
-## Example Programs
-
-Enums and Match Payload Binding
-```fairbear
-enum Message:
-    Text(Text)
-    Number(Number)
-    Empty
-
-program:
-    let m be a Message = Text("hi")
-    match m:
-        when Text(s):
-            print s
-        when Number(n):
-            print n
-        when Empty:
-            print "empty"
-
-    set m to Number(42)
-    match m:
-        when Text(s):
-            print s
-        when Number(n):
-            print n
-        when Empty:
-            print "empty"
-
-    set m to Message.Empty
-    match m:
-        when Text(s):
-            print s
-        when Number(n):
-            print n
-        when Empty:
-            print "empty"
+# Anything after a # is a note for humans.
+print "hi"   # notes can go at the end of a line too
 ```
 
-## Grammar Sketch (informal)
-```
-program       := "program:" NL block
+## 15. Program layout
 
-function      := "function" ident "(" params? ")" "->" Type ":" NL block
-params        := param ("," param)*
-param         := ident "as" Type
+Write instructions at the top level, like every example above. For
+compatibility with older Fairbear code, you can also put them inside a
+`program:` block. Functions, structures and enums can go anywhere at the top
+level, before or after the code that uses them.
 
-decl          := "let" ident "be" ("a"|"an")? Type ("=" expr)? NL
-assign        := "set" ident ("." ident)? ("[" expr "]")? "to" expr NL
+## Reserved words
 
-if            := "if" expr ":" NL block ("else if" expr ":" NL block)* ("else:" NL block)?
-while         := "while" expr ":" NL block
-
-print         := "print" ("without newline")? expr NL
-
-label         := "label" ident ":"
-goto          := "go to" ident
-
-return        := "return" expr NL
-
-structure     := "structure" Ident ":" NL (INDENT ident "as" Type NL)+
-enum          := "enum" Ident ":" NL (INDENT ident ("(" Type ")")? NL)+
-
-match         := "match" expr ":" NL
-                 (INDENT "when" Ident ("(" ident ")")? ":" NL INDENT2 block)+
-                 (INDENT "otherwise" ":" NL INDENT2 block)?
-                 # Patterns support optional single binder for payload variants.
-
-array-type    := "list of" Type
-array-lit     := "[" (expr ("," expr)*)? "]"
-array-ops     := "add" expr "to" ident
-               | "length of" ident
-               | ident "[" expr "]"
-
-constructor   := Ident "(" args? ")"
-               | Ident "." Ident "(" args? ")"   # enum payload constructor
-               # Struct constructors supported
-               # Enum constructors supported for single-argument variants
-
-expr          := literals | identifiers | calls | ops | field-access | array-lit | indexing
-field-access  := ident "." ident
-
-Type          := "Number" | "Decimal" | "Text" | "Boolean" | Ident | array-type
-```
-Indentation: 4 spaces (no tabs).
-
-## Diagnostics (Style Guide)
-- One‑line summary with location:
-  Line 12, col 7: found Text, expected Number for '+'
-- When possible, include a fix hint:
-  Try converting to Decimal or use Text concatenation.
-- Match exhaustiveness example:
-  Match statement is not exhaustive. Missing variants: Blue
-  Hint: Add 'when Blue:' cases or use 'otherwise:' to handle remaining cases
-- Binding errors:
-  Cannot bind payload for tag-only variant 'Empty'
-
-## Status and Roadmap Notes
-- Current implementation compiles to C with typedef’d structs/enums and switch‑based matches.
-- Arrays, field access, and struct constructors are implemented.
-- Enums are represented as tagged unions; constructors and payload binding in match are supported (single‑arg variants, single binder).
-- Future work:
-  - Multi‑binder and nested patterns
-  - Enum‑aware pretty printing
-  - Module system and ownership/borrowing
+These can't be used as names:
+`let set be to if else while for each in repeat function program return print
+structure enum match when otherwise and or not is true false plus minus times
+divided by mod stop skip of as from`
