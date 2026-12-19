@@ -26,6 +26,7 @@ jobs:
         run: |
           python -m pip install ziglang
           $env:FAIRBEAR_CC = "python -m ziglang cc"
+          python fairbear.py run --native examples/01_hello.farrin   # first use builds zig's C library
           python tests/run_tests.py
 
   vscode-grammar:

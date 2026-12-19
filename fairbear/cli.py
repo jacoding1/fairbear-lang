@@ -148,7 +148,16 @@ def compile_c(c_path: str, exe_path: str, sanitize: bool = False, quiet: bool = 
                                         "-fno-omit-frame-pointer"] if sanitize else ["-O2"]
         if not IS_WINDOWS:
             cmd.append("-pthread")
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                            text=True)
+    try:
+        out, err = proc.communicate(timeout=4)
+    except subprocess.TimeoutExpired:
+        if not quiet:
+            print("(Building your program... the very first time can take a minute or two "
+                  "while the C compiler gets ready.)", file=sys.stderr, flush=True)
+        out, err = proc.communicate()
+    res = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
     if res.returncode != 0:
         if not quiet:
             print("The C compiler failed on the generated code. This is a bug in Fairbear,",
