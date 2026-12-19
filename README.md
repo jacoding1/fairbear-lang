@@ -1,5 +1,7 @@
 # Fairbear 🐻
 
+[![tests](https://github.com/jacoding1/fairbear-lang/actions/workflows/ci.yml/badge.svg)](https://github.com/jacoding1/fairbear-lang/actions/workflows/ci.yml)
+
 **Readable like English. Fast like C. Kind when you make a mistake.**
 
 Fairbear is a programming language for people who want to make things without
@@ -66,6 +68,11 @@ repeat forever:
 You need **Python 3.8+**. Nothing else is needed to run programs.
 
 ```bash
+git clone https://github.com/jacoding1/fairbear-lang.git
+cd fairbear-lang
+```
+
+```bash
 python fairbear.py run examples/01_hello.farrin     # any computer
 fairbear run examples/01_hello.farrin                # Windows (fairbear.bat), or after installing
 ```
@@ -93,8 +100,9 @@ built-in interpreter. Both always give exactly the same results.
 
 ## Editor support (VS Code)
 
-Install `editors/vscode/fairbear-0.2.0.vsix` from the Extensions panel (`...` > *Install from VSIX*), or run
-`code --install-extension editors/vscode/fairbear-0.2.0.vsix`. You get:
+Download `fairbear-0.2.0.vsix` from the [latest release](https://github.com/jacoding1/fairbear-lang/releases/latest)
+and install it from the Extensions panel (`...` > *Install from VSIX*), or run
+`code --install-extension fairbear-0.2.0.vsix`. (To build it yourself: `cd editors/vscode && npm run package`.) You get:
 
 - syntax colors (including code inside `{braces}` in text) and smart indentation after `:`
 - **friendly errors as you type**: the same messages and hints, underlined in your code

@@ -15,6 +15,10 @@ classifiers = [
     "Topic :: Software Development :: Compilers",
 ]
 
+[project.urls]
+Homepage = "https://github.com/jacoding1/fairbear-lang"
+Issues = "https://github.com/jacoding1/fairbear-lang/issues"
+
 [project.optional-dependencies]
 # a complete C compiler, so `fairbear build` works with no other setup
 native = ["ziglang"]
