@@ -1,0 +1,6 @@
+let lives = 3
+
+function show():
+    print lives
+
+show()

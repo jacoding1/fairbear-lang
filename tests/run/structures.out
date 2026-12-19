@@ -1,0 +1,11 @@
+Point(x: 3, y: 4)
+7
+Point(x: 10, y: 4)
+Point(x: 0, y: 0)
+Point(x: 0, y: 0)
+Rectangle(corner: Point(x: 1, y: 2), width: 5, height: 6, label: "box")
+30
+Point(x: 1, y: 50)
+true
+Rectangle(corner: Point(x: 0, y: 0), width: 0, height: 0, label: "")
+2

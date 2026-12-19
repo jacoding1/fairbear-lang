@@ -1,0 +1,4 @@
+function forever(n as Number) -> Number:
+    return forever(n + 1)
+
+print forever(1)

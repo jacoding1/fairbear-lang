@@ -1,0 +1,2 @@
+let xs be a list of Text = []
+set xs[1] to "a"

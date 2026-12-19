@@ -1,0 +1,14 @@
+Circle(1.5) -> 6.75
+Rectangle(2, 3) -> 6
+Dot -> 0
+Dot -> 0
+Red
+Green
+Yellow
+Red
+go
+not a circle
+Circle(0)
+three
+yep
+true branch

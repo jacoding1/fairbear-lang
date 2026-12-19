@@ -1,0 +1,32 @@
+structure Point:
+    x as Number
+    y as Number
+
+structure Rectangle:
+    corner as Point
+    width as Number
+    height as Number
+    label as Text
+
+function area(r as Rectangle) -> Number:
+    return r.width * r.height
+
+let p = Point(3, 4)
+print p
+print p.x + p.y
+set p.x to 10
+print p
+let origin be a Point
+print origin
+let blank = Point()
+print blank
+let r = Rectangle(Point(1, 2), 5, 6, "box")
+print r
+print area(r)
+set r.corner.y to 50
+print r.corner
+print r is Rectangle(Point(1, 50), 5, 6, "box")
+let empty_rect be a Rectangle
+print empty_rect
+let points = [Point(1, 1), Point(2, 2)]
+print points[2].y

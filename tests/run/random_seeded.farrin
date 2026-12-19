@@ -1,0 +1,10 @@
+let rolls be a list of Number = []
+repeat 10 times:
+    add random number from 1 to 6 to rolls
+print length of rolls
+let ok = true
+for each r in rolls:
+    if r < 1 or r > 6:
+        set ok to false
+print ok
+print random number from 5 to 5

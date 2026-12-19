@@ -1,0 +1,4 @@
+function add(a as Number, b as Number) -> Number:
+    return a + b
+
+print add(1)

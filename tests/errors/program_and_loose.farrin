@@ -1,0 +1,4 @@
+print "outside"
+
+program:
+    print "inside"

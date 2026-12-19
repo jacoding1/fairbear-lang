@@ -1,0 +1,3 @@
+program:
+    if "abc":
+        print "This should not work"

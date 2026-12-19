@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+build/
+*.exe
+*.o
+*.obj
+.fairbear-cache/

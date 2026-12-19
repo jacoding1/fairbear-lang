@@ -1,0 +1,71 @@
+enum Shape:
+    Circle(Decimal)
+    Rectangle(Number, Number)
+    Dot
+
+enum Light:
+    Red
+    Yellow
+    Green
+
+function area(s as Shape) -> Decimal:
+    match s:
+        when Circle(r):
+            return 3.0 * r * r
+        when Rectangle(w, h):
+            return w * h
+        when Dot:
+            return 0
+
+function next(l as Light) -> Light:
+    match l:
+        when Red:
+            return Green
+        when Green:
+            return Yellow
+        when Yellow:
+            return Red
+
+for each s in [Circle(1.5), Rectangle(2, 3), Dot, Shape.Dot]:
+    print "{s} -> {area(s)}"
+
+let light = Light.Red
+repeat 4 times:
+    print light
+    set light to next(light)
+
+if light is Green:
+    print "go"
+
+match Rectangle(4, 5):
+    when Circle(r):
+        print "circle"
+    otherwise:
+        print "not a circle"
+
+let maybe be a Shape
+print maybe
+
+let roll = 3
+match roll:
+    when 1:
+        print "one"
+    when 3:
+        print "three"
+    otherwise:
+        print "something else"
+
+let answer = "yes"
+match answer:
+    when "no":
+        print "nope"
+    when "yes":
+        print "yep"
+    otherwise:
+        print "hmm"
+
+match true:
+    when true:
+        print "true branch"
+    when false:
+        print "false branch"

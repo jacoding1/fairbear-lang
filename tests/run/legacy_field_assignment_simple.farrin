@@ -1,0 +1,18 @@
+structure Point:
+    x as Number
+    y as Number
+
+program:
+    let p be a Point = Point(5, 10)
+    print "Initial point:"
+    print p.x
+    print p.y
+    
+    set p.x to 15
+    set p.y to 25
+    
+    print "After field assignment:"
+    print p.x
+    print p.y
+    
+    print "Simple field assignment test completed"

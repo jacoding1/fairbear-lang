@@ -1,0 +1,31 @@
+let name = "Ada"
+let age = 36
+print "Hello, {name}!"
+print "Next year {name} will be {age + 1}."
+print "Braces: {{like this}}"
+print "Joined: " + name + " is " + age
+print 'single quotes work too'
+print "tab\there, newline\nthere"
+print "length of name is {length of name}"
+print name[1]
+print name[3]
+let shout = uppercase(name)
+print shout
+print lowercase("HeLLo")
+print trim("   spaced out   ") + "|"
+print "abc" < "abd"
+print "Zebra" is "Zebra"
+print "cat" is not "dog"
+print "hello world" contains "world"
+print "hello" contains "xyz"
+print split("red,green,blue", ",")
+print join(["a", "b", "c"], " + ")
+print split("abc", "")
+print to_text(42) + "!"
+print to_number("  -12 ") + 1
+print to_decimal("2.5") * 2
+print "{[1, 2]} and {true}"
+for each letter in "héllo":
+    print without newline letter + "."
+print
+print length of "héllo"

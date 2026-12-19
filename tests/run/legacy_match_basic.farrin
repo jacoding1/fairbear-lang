@@ -1,0 +1,12 @@
+enum Status:
+    Success
+    Error
+
+program:
+    let result be a Status
+    match result:
+        when Success:
+            print "Operation succeeded"
+        when Error:
+            print "Operation failed"
+    print "Match test completed"

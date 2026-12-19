@@ -1,0 +1,48 @@
+# Copies never secretly share: changing one never changes another.
+structure Player:
+    name as Text
+    scores as list of Number
+
+function add_bonus(p as Player) -> Player:
+    add 100 to p.scores
+    return p
+
+let a = [1, 2, 3]
+let b = a
+add 4 to b
+print a
+print b
+
+let alice = Player("Alice", [10])
+let copy = alice
+set copy.name to "Copy"
+add 20 to copy.scores
+print alice
+print copy
+
+let boosted = add_bonus(alice)
+print alice
+print boosted
+
+let team = [alice, copy]
+set team[1].name to "Changed"
+print alice.name
+print team[1].name
+
+let grid = [[0, 0], [0, 0]]
+let row = grid[1]
+set row[1] to 7
+print grid
+print row
+
+let snapshot = [1, 2, 3]
+for each x in snapshot:
+    add x * 10 to snapshot
+print snapshot
+
+let self_ref = [1]
+add 2 to self_ref
+let nested = [self_ref, self_ref]
+set nested[1][1] to 50
+print nested
+print self_ref

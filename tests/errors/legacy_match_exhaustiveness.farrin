@@ -1,0 +1,14 @@
+enum Color:
+    Red
+    Green
+    Blue
+
+program:
+    let color be a Color
+    match color:
+        when Red:
+            print "Red color"
+        when Green:
+            print "Green color"
+        # Missing Blue variant - should trigger exhaustiveness error
+    print "Done"

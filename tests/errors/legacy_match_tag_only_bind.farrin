@@ -1,0 +1,9 @@
+enum Color:
+    Red
+    Green
+
+program:
+    let c be a Color = Color.Red
+    match c:
+        when Red(x):
+            print x

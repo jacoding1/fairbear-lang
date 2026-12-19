@@ -1,0 +1,3 @@
+let n = 1
+repeat 70 times:
+    set n to n * 2

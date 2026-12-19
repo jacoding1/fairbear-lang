@@ -1,0 +1,53 @@
+program:
+    # Test boolean literals and variables
+    let is_ready be a Boolean = true
+    let is_finished be a Boolean = false
+    
+    print "Is ready: "
+    print without newline is_ready
+    print ""
+    
+    print "Is finished: "
+    print without newline is_finished
+    print ""
+    
+    # Test boolean operations
+    let both_true be a Boolean = true and true
+    let one_false be a Boolean = true and false
+    let either_true be a Boolean = true or false
+    let both_false be a Boolean = false or false
+    
+    print "True and True: "
+    print without newline both_true
+    print ""
+    
+    print "True and False: "
+    print without newline one_false
+    print ""
+    
+    print "True or False: "
+    print without newline either_true
+    print ""
+    
+    print "False or False: "
+    print without newline both_false
+    print ""
+    
+    # Test not operator
+    let not_true be a Boolean = not true
+    let not_false be a Boolean = not false
+    
+    print "Not True: "
+    print without newline not_true
+    print ""
+    
+    print "Not False: "
+    print without newline not_false
+    print ""
+    
+    # Test boolean conditions
+    if is_ready:
+        print "Ready to proceed!"
+    
+    if not is_finished:
+        print "Still working..."

@@ -1,0 +1,14 @@
+enum Message:
+    Text(Text)
+    Number(Number)
+    Empty
+
+enum HttpStatus:
+    Ok(Number)
+    NotFound
+    Error(Text)
+
+program:
+    let msg be a Message
+    let status be a HttpStatus
+    print "Complex enum test completed"

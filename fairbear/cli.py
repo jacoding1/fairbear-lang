@@ -1,0 +1,347 @@
+"""The `fairbear` command: one tool for running, building and checking programs.
+
+    fairbear run hello.farrin        run a program (native if a C compiler exists)
+    fairbear build hello.farrin      make a stand-alone program (hello / hello.exe)
+    fairbear check hello.farrin      look for mistakes without running
+    fairbear c hello.farrin          write the generated C code
+    fairbear new my_game             start a new project folder
+    fairbear doctor                  show what Fairbear found on this computer
+    fairbear test                    run Fairbear's own test suite
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+from typing import List, Optional, Tuple
+
+from . import __version__
+from .checker import check
+from .codegen_c import generate_c
+from .diagnostics import (FairbearError, FairbearErrors, FairbearRuntimeError,
+                          format_errors, runtime_message)
+from .interpreter import run_program
+from .parser import parse
+
+IS_WINDOWS = os.name == "nt"
+
+
+# ------------------------------------------------------------------ output --
+def _enable_colors() -> bool:
+    if os.environ.get("NO_COLOR") or not sys.stderr.isatty():
+        return False
+    if IS_WINDOWS:
+        os.system("")  # turns on ANSI colours in modern Windows terminals
+    return True
+
+
+def paint(text: str, code: str, on: bool) -> str:
+    return f"\033[{code}m{text}\033[0m" if on else text
+
+
+def show_problems(errors: List[FairbearError], filename: str, source: str, expert: bool):
+    text = format_errors(errors, filename, source, expert)
+    color = _enable_colors()
+    if color:
+        out = []
+        for line in text.split("\n"):
+            if line.startswith("Problem in"):
+                line = paint(line, "1;31", True)
+            elif line.startswith("Hint:"):
+                line = paint(line, "33", True)
+            elif line.strip() and set(line.strip()) == {"^"}:
+                line = paint(line, "1;31", True)
+            out.append(line)
+        text = "\n".join(out)
+    print(text, file=sys.stderr)
+    if len(errors) == 1:
+        print(file=sys.stderr)
+    else:
+        print(f"\n{len(errors)} problems found.", file=sys.stderr)
+
+
+# ----------------------------------------------------------------- compile --
+def load(path: str) -> str:
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except FileNotFoundError:
+        print(f"I can't find the file '{path}'.", file=sys.stderr)
+        if not path.endswith(".farrin") and os.path.exists(path + ".farrin"):
+            print(f"Did you mean '{path}.farrin'?", file=sys.stderr)
+        sys.exit(2)
+    except IsADirectoryError:
+        main_file = os.path.join(path, "main.farrin")
+        if os.path.exists(main_file):
+            return load(main_file)
+        print(f"'{path}' is a folder. Give me a .farrin file to run.", file=sys.stderr)
+        sys.exit(2)
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def front_end(path: str, expert: bool):
+    """Parse + check. Returns the checked program, or exits with friendly errors."""
+    if os.path.isdir(path) and os.path.exists(os.path.join(path, "main.farrin")):
+        path = os.path.join(path, "main.farrin")
+    source = load(path)
+    try:
+        prog = check(parse(source))
+    except FairbearErrors as e:
+        show_problems(e.errors, path, source, expert)
+        sys.exit(1)
+    except FairbearError as e:
+        show_problems([e], path, source, expert)
+        sys.exit(1)
+    return prog, path
+
+
+# -------------------------------------------------------------- C compilers --
+def find_compiler() -> Optional[Tuple[str, List[str]]]:
+    """Return (kind, command prefix) for the first C compiler found."""
+    env = os.environ.get("FAIRBEAR_CC")
+    if env:
+        parts = env.split()
+        kind = "msvc" if os.path.basename(parts[0]).lower() in ("cl", "cl.exe") else "gcc"
+        return kind, parts
+    for name in ("gcc", "clang", "cc"):
+        exe = shutil.which(name)
+        if exe:
+            return "gcc", [exe]
+    if IS_WINDOWS and shutil.which("cl"):
+        return "msvc", [shutil.which("cl")]
+    if shutil.which("zig"):
+        return "gcc", [shutil.which("zig"), "cc"]
+    return None
+
+
+def compile_c(c_path: str, exe_path: str, sanitize: bool = False, quiet: bool = False) -> bool:
+    comp = find_compiler()
+    if comp is None:
+        return False
+    kind, prefix = comp
+    if kind == "msvc":
+        obj_dir = os.path.dirname(os.path.abspath(exe_path))
+        cmd = prefix + ["/nologo", "/O2", "/std:c11", "/W0", "/utf-8", c_path,
+                        f"/Fe{exe_path}", f"/Fo{obj_dir}{os.sep}", "/link", "/STACK:8388608"]
+    else:
+        cmd = prefix + ["-std=c11", "-w", c_path, "-o", exe_path, "-lm"]
+        cmd[len(prefix):len(prefix)] = ["-O1", "-g", "-fsanitize=address,undefined",
+                                        "-fno-omit-frame-pointer"] if sanitize else ["-O2"]
+        if not IS_WINDOWS:
+            cmd.append("-pthread")
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if res.returncode != 0:
+        if not quiet:
+            print("The C compiler failed on the generated code. This is a bug in Fairbear,",
+                  "not in your program - please report it.\n", file=sys.stderr)
+            print(" ".join(cmd), file=sys.stderr)
+            print(res.stdout + res.stderr, file=sys.stderr)
+        raise SystemExit(4)
+    return True
+
+
+def cache_dir() -> str:
+    if IS_WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        d = os.path.join(base, "Fairbear", "cache")
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+        d = os.path.join(base, "fairbear")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def build_native_cached(prog, path: str, sanitize: bool = False) -> Optional[str]:
+    comp = find_compiler()
+    if comp is None:
+        return None
+    c_src = generate_c(prog, path)
+    key = hashlib.sha256((c_src + repr(comp) + str(sanitize) + __version__).encode()).hexdigest()[:20]
+    d = cache_dir()
+    exe = os.path.join(d, key + (".exe" if IS_WINDOWS else ""))
+    if not os.path.exists(exe):
+        c_path = os.path.join(d, key + ".c")
+        with open(c_path, "w", encoding="utf-8") as fh:
+            fh.write(c_src)
+        compile_c(c_path, exe, sanitize)
+    return exe
+
+
+NO_COMPILER_HELP = """\
+To build a stand-alone program, Fairbear needs a C compiler, and I couldn't find one.
+(You can still run programs any time with:  fairbear run your_program.farrin)
+
+How to get one:
+  Windows : install "w64devkit" or "MSYS2" (gcc), or Visual Studio Build Tools (cl),
+            then open a new terminal.
+  macOS   : run  xcode-select --install
+  Linux   : install gcc, e.g.  sudo apt install gcc
+Then check with:  fairbear doctor"""
+
+
+# ---------------------------------------------------------------- commands --
+def cmd_run(args) -> int:
+    prog, path = front_end(args.file, args.expert)
+    mode = "interpret" if args.interpret else "native" if args.native else "auto"
+    if mode != "interpret":
+        exe = build_native_cached(prog, path, sanitize=args.sanitize)
+        if exe:
+            sys.stdout.flush()
+            return subprocess.run([exe]).returncode
+        if mode == "native":
+            print(NO_COMPILER_HELP, file=sys.stderr)
+            return 1
+    try:
+        run_program(prog)
+    except FairbearRuntimeError as e:
+        sys.stdout.flush()
+        print(runtime_message(e.line, e.message), file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+def default_exe_name(path: str) -> str:
+    base = os.path.splitext(os.path.basename(path))[0]
+    if base == "main":
+        base = os.path.basename(os.path.dirname(os.path.abspath(path))) or "program"
+    return base + (".exe" if IS_WINDOWS else "")
+
+
+def cmd_build(args) -> int:
+    prog, path = front_end(args.file, args.expert)
+    if find_compiler() is None:
+        print(NO_COMPILER_HELP, file=sys.stderr)
+        return 1
+    out = args.output or default_exe_name(path)
+    c_src = generate_c(prog, path)
+    c_path = os.path.join(cache_dir(), hashlib.sha256(c_src.encode()).hexdigest()[:20] + ".c")
+    with open(c_path, "w", encoding="utf-8") as fh:
+        fh.write(c_src)
+    compile_c(c_path, out, args.sanitize)
+    print(f"Built {out}")
+    return 0
+
+
+def cmd_c(args) -> int:
+    prog, path = front_end(args.file, args.expert)
+    c_src = generate_c(prog, path)
+    out = args.output or os.path.splitext(path)[0] + ".c"
+    if out == "-":
+        sys.stdout.write(c_src)
+    else:
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(c_src)
+        print(f"Wrote {out}")
+    return 0
+
+
+def cmd_check(args) -> int:
+    _, path = front_end(args.file, args.expert)
+    print(f"{path}: no problems found.")
+    return 0
+
+
+HELLO = '''# Welcome to Fairbear!
+# Run this program with:  fairbear run main.farrin
+
+let name = ask "What is your name?"
+print "Hello, {name}! Nice to meet you."
+
+let lucky = random number from 1 to 10
+print "Your lucky number today is {lucky}."
+'''
+
+
+def cmd_new(args) -> int:
+    folder = args.name
+    if os.path.exists(folder):
+        print(f"'{folder}' already exists. Pick another name.", file=sys.stderr)
+        return 1
+    os.makedirs(folder)
+    with open(os.path.join(folder, "main.farrin"), "w", encoding="utf-8") as fh:
+        fh.write(HELLO)
+    print(f"Created {folder}/main.farrin")
+    print(f"Try it:  cd {folder}  then  fairbear run main.farrin")
+    return 0
+
+
+def cmd_doctor(args) -> int:
+    print(f"Fairbear {__version__}")
+    print(f"Python   {sys.version.split()[0]}  ({sys.executable})")
+    comp = find_compiler()
+    if comp:
+        print(f"C compiler: {' '.join(comp[1])}  -> programs run natively at full speed")
+    else:
+        print("C compiler: none found -> programs run in the built-in interpreter")
+        print("            (install gcc/clang/Visual Studio to build stand-alone programs)")
+    return 0
+
+
+def cmd_test(args) -> int:
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    runner = os.path.join(root, "tests", "run_tests.py")
+    extra = ["--asan"] if args.sanitize else []
+    return subprocess.run([sys.executable, runner] + extra).returncode
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+            sys.stderr.reconfigure(encoding="utf-8")
+        except (ValueError, OSError):
+            pass
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0].endswith(".farrin"):
+        argv.insert(0, "run")      # `fairbear hello.farrin` == `fairbear run hello.farrin`
+    p = argparse.ArgumentParser(prog="fairbear", description="Fairbear: readable like English, fast like C.")
+    p.add_argument("--version", action="version", version=f"Fairbear {__version__}")
+    sub = p.add_subparsers(dest="command")
+
+    def add(name, fn, help_, file=True):
+        sp = sub.add_parser(name, help=help_)
+        if file:
+            sp.add_argument("file")
+        sp.add_argument("--expert", action="store_true", help="show error codes")
+        sp.set_defaults(fn=fn)
+        return sp
+
+    r = add("run", cmd_run, "run a program")
+    g = r.add_mutually_exclusive_group()
+    g.add_argument("--interpret", action="store_true", help="always use the built-in interpreter")
+    g.add_argument("--native", action="store_true", help="always compile with a C compiler")
+    r.add_argument("--sanitize", action="store_true", help=argparse.SUPPRESS)
+    b = add("build", cmd_build, "build a stand-alone program")
+    b.add_argument("-o", "--output")
+    b.add_argument("--sanitize", action="store_true", help=argparse.SUPPRESS)
+    c = add("c", cmd_c, "write the generated C code")
+    c.add_argument("-o", "--output")
+    add("check", cmd_check, "check a program for mistakes")
+    n = sub.add_parser("new", help="start a new project")
+    n.add_argument("name")
+    n.set_defaults(fn=cmd_new)
+    sub.add_parser("doctor", help="show what Fairbear can use on this computer").set_defaults(fn=cmd_doctor)
+    t = sub.add_parser("test", help="run Fairbear's own test suite")
+    t.add_argument("--sanitize", action="store_true")
+    t.set_defaults(fn=cmd_test)
+    sub.add_parser("version", help="show the version").set_defaults(
+        fn=lambda a: print(f"Fairbear {__version__}") or 0)
+
+    args = p.parse_args(argv)
+    if not getattr(args, "fn", None):
+        p.print_help()
+        return 0
+    return args.fn(args) or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

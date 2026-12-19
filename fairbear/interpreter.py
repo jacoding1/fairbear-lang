@@ -1,0 +1,720 @@
+"""Tree-walking interpreter: runs a checked Fairbear program directly.
+
+This is the zero-setup path: `fairbear run hello.farrin` works with nothing
+but Python installed. Its behaviour must match the native C backend exactly
+(same output, same runtime error messages, same random numbers for a given
+FAIRBEAR_SEED); the test suite runs every program through both and compares.
+
+Fairbear values have *value semantics*: storing a list or structure in a
+second place makes an independent copy, so changing one never secretly
+changes another. The interpreter copies on store; the C backend gets the
+same behaviour cheaply with reference counting + copy-on-write.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import sys
+import threading
+import time
+from typing import Dict, List
+
+from . import nodes as N
+from .diagnostics import FairbearRuntimeError
+from .types import BOOLEAN, DECIMAL, NUMBER, TEXT, EnumType, ListType, StructType, Type
+
+INT_MIN = -(2 ** 63)
+INT_MAX = 2 ** 63 - 1
+MAX_DEPTH = 10000
+MASK = (1 << 64) - 1
+WS = " \t\n\r\v\f"
+
+
+# ------------------------------------------------------------------ values --
+class FbList:
+    __slots__ = ("items",)
+
+    def __init__(self, items):
+        self.items = items
+
+    def __eq__(self, other):
+        return isinstance(other, FbList) and self.items == other.items
+
+
+class FbRecord:
+    __slots__ = ("type", "fields")
+
+    def __init__(self, type_, fields):
+        self.type = type_
+        self.fields = fields
+
+    def __eq__(self, other):
+        return isinstance(other, FbRecord) and other.type is self.type and self.fields == other.fields
+
+
+class FbVariant:
+    __slots__ = ("type", "tag", "fields")
+
+    def __init__(self, type_, tag, fields):
+        self.type = type_
+        self.tag = tag
+        self.fields = fields
+
+    def __eq__(self, other):
+        return (isinstance(other, FbVariant) and other.type is self.type
+                and other.tag == self.tag and self.fields == other.fields)
+
+
+def store(v):
+    """Copy-on-store: give the new owner its own top-level container."""
+    if isinstance(v, FbList):
+        return FbList(list(v.items))
+    if isinstance(v, FbRecord):
+        return FbRecord(v.type, list(v.fields))
+    return v
+
+
+# -------------------------------------------------------------- formatting --
+def fmt_decimal(d: float) -> str:
+    if d != d:
+        return "nan"
+    if d == math.inf:
+        return "infinity"
+    if d == -math.inf:
+        return "-infinity"
+    if d == 0:
+        return "0"
+    for precision in (15, 16, 17):    # shortest form that reads back exactly
+        s = "%.*g" % (precision, d)
+        if float(s) == d:
+            break
+    return s
+
+
+def quote_text(s: str) -> str:
+    out = ['"']
+    for ch in s:
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\t":
+            out.append("\\t")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def fmt(v, nested: bool = False) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        return fmt_decimal(v)
+    if isinstance(v, str):
+        return quote_text(v) if nested else v
+    if isinstance(v, FbList):
+        return "[" + ", ".join(fmt(x, True) for x in v.items) + "]"
+    if isinstance(v, FbRecord):
+        inner = ", ".join(f"{n}: {fmt(x, True)}" for n, x in zip(v.type.fields, v.fields))
+        return f"{v.type.name}({inner})"
+    if isinstance(v, FbVariant):
+        name = v.type.variants[v.tag]
+        if not v.fields:
+            return name
+        return name + "(" + ", ".join(fmt(x, True) for x in v.fields) + ")"
+    if v is None:
+        return "nothing"
+    return str(v)
+
+
+# ------------------------------------------------------- shared text rules --
+def parse_whole(s: str):
+    t = s.strip(WS)
+    body = t[1:] if t[:1] in "+-" else t
+    if not body or not body.isascii() or not body.isdigit():
+        return None
+    v = int(t)
+    if v < INT_MIN or v > INT_MAX:
+        return None
+    return v
+
+
+def parse_decimal(s: str):
+    t = s.strip(WS)
+    i, n = 0, len(t)
+    if i < n and t[i] in "+-":
+        i += 1
+    digits = 0
+    while i < n and "0" <= t[i] <= "9":
+        i += 1
+        digits += 1
+    if i < n and t[i] == ".":
+        i += 1
+        while i < n and "0" <= t[i] <= "9":
+            i += 1
+            digits += 1
+    if digits == 0:
+        return None
+    if i < n and t[i] in "eE":
+        i += 1
+        if i < n and t[i] in "+-":
+            i += 1
+        ed = 0
+        while i < n and "0" <= t[i] <= "9":
+            i += 1
+            ed += 1
+        if ed == 0:
+            return None
+    if i != n:
+        return None
+    return float(t)
+
+
+def round_half_away(d: float) -> int:
+    """Round half away from zero, exactly like C's round()."""
+    if d >= 0:
+        fl = math.floor(d)
+        return fl + (1 if d - fl >= 0.5 else 0)
+    fl = math.floor(-d)
+    return -(fl + (1 if -d - fl >= 0.5 else 0))
+
+
+def ascii_case(s: str, upper: bool) -> str:
+    if upper:
+        return "".join(chr(ord(c) - 32) if "a" <= c <= "z" else c for c in s)
+    return "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in s)
+
+
+# ------------------------------------------------------------ control flow --
+class ReturnSignal(Exception):
+    def __init__(self, value):
+        self.value = value
+
+
+class StopSignal(Exception):
+    pass
+
+
+class SkipSignal(Exception):
+    pass
+
+
+class EndProgram(Exception):
+    pass
+
+
+class Interpreter:
+    def __init__(self, prog: N.Program, out=None, inp=None):
+        self.prog = prog
+        self.out = out or sys.stdout
+        self.inp = inp or sys.stdin
+        self.funcs = {f.name: f for f in prog.functions}
+        self.depth = 0
+        seed = os.environ.get("FAIRBEAR_SEED")
+        if seed is not None and seed.strip().lstrip("-").isdigit():
+            self.rng = int(seed) & MASK
+        else:
+            self.rng = (time.time_ns() ^ (os.getpid() << 16)) & MASK
+
+    # ------------------------------------------------------------- helpers
+    def fail(self, node, msg):
+        raise FairbearRuntimeError(node.line, msg)
+
+    def check_int(self, node, v: int) -> int:
+        if v < INT_MIN or v > INT_MAX:
+            self.fail(node, "This number got too big for a Number (the limit is 9223372036854775807).")
+        return v
+
+    def next_random(self) -> int:
+        self.rng = (self.rng + 0x9E3779B97F4A7C15) & MASK
+        z = self.rng
+        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK
+        return z ^ (z >> 31)
+
+    def default(self, t: Type):
+        if t is NUMBER:
+            return 0
+        if t is DECIMAL:
+            return 0.0
+        if t is TEXT:
+            return ""
+        if t is BOOLEAN:
+            return False
+        if isinstance(t, ListType):
+            return FbList([])
+        if isinstance(t, StructType):
+            return FbRecord(t, [self.default(ft) for ft in t.field_types])
+        if isinstance(t, EnumType):
+            return FbVariant(t, 0, tuple(self.default(pt) for pt in t.payloads[0]))
+        return None
+
+    # --------------------------------------------------------------- run
+    def run(self):
+        frame: Dict[str, object] = {}
+        try:
+            self.exec_block(self.prog.main, frame)
+        except EndProgram:
+            pass
+        except ReturnSignal:
+            pass
+        self.out.flush()
+
+    def call(self, node, f: N.FuncDef, args):
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            self.fail(f, f"Functions called each other more than {MAX_DEPTH} times deep. "
+                            f"Does '{f.name}' keep calling itself without stopping?")
+        frame = {p.name: store(a) for p, a in zip(f.params, args)}
+        try:
+            self.exec_block(f.body, frame)
+            result = None
+        except ReturnSignal as r:
+            result = r.value
+        self.depth -= 1
+        return result
+
+    # ---------------------------------------------------------- statements
+    def exec_block(self, body: List[N.Stmt], frame):
+        for s in body:
+            getattr(self, "s_" + type(s).__name__)(s, frame)
+
+    def s_Let(self, s: N.Let, f):
+        if s.value is None:
+            f[s.name] = self.default(s.ty)
+        else:
+            f[s.name] = store(self.eval(s.value, f))
+
+    def s_Assign(self, s: N.Assign, f):
+        value = store(self.eval(s.value, f))
+        self.assign(s.target, value, f)
+
+    def assign(self, target, value, f):
+        if isinstance(target, N.Name):
+            f[target.name] = value
+            return
+        cont, key = self.place(target, f)
+        cont[key] = value
+
+    def place(self, t, f):
+        """Find (container, key) for a field/list item, copying nested levels so
+        that changing them can never affect a different variable."""
+        if isinstance(t, N.Field):
+            obj = self.owned(t.obj, f)
+            return obj.fields, t.index
+        obj = self.owned(t.obj, f)
+        idx = self.eval(t.index, f)
+        return obj.items, self.list_pos(t, idx, len(obj.items))
+
+    def owned(self, t, f):
+        if isinstance(t, N.Name):
+            return f[t.name]
+        cont, key = self.place(t, f)
+        v = store(cont[key])
+        cont[key] = v
+        return v
+
+    def list_pos(self, node, idx: int, n: int) -> int:
+        if idx < 1 or idx > n:
+            if idx < 1:
+                self.fail(node, f"There is no item {idx}. Positions start at 1, so the first item is item 1.")
+            if n == 0:
+                self.fail(node, f"You asked for item {idx}, but the list is empty.")
+            self.fail(node, f"You asked for item {idx}, but the list only has {n} item{'s' if n != 1 else ''}.")
+        return idx - 1
+
+    def target_value(self, t, f):
+        if isinstance(t, N.Name):
+            return f[t.name]
+        return self.owned(t, f)
+
+    def s_Print(self, s: N.Print, f):
+        text = "" if s.value is None else fmt(self.eval(s.value, f))
+        self.out.write(text + ("\n" if s.newline else ""))
+
+    def s_If(self, s: N.If, f):
+        for cond, body in s.branches:
+            if self.eval(cond, f):
+                self.exec_block(body, f)
+                return
+        if s.else_body is not None:
+            self.exec_block(s.else_body, f)
+
+    def loop_body(self, body, f) -> bool:
+        """Run one round. Returns False if the loop should stop."""
+        try:
+            self.exec_block(body, f)
+        except SkipSignal:
+            pass
+        except StopSignal:
+            return False
+        return True
+
+    def s_While(self, s: N.While, f):
+        while self.eval(s.cond, f):
+            if not self.loop_body(s.body, f):
+                break
+
+    def s_Repeat(self, s: N.Repeat, f):
+        if s.count is None:
+            while self.loop_body(s.body, f):
+                pass
+            return
+        n = self.eval(s.count, f)
+        i = 0
+        while i < n:
+            if not self.loop_body(s.body, f):
+                break
+            i += 1
+
+    def s_ForRange(self, s: N.ForRange, f):
+        a = self.eval(s.start, f)
+        b = self.eval(s.end, f)
+        if (a > b and not s.down) or (a < b and s.down):
+            return
+        i = a
+        while True:
+            f[s.var] = i
+            if not self.loop_body(s.body, f):
+                break
+            if i == b:
+                break
+            i = i - 1 if s.down else i + 1
+
+    def s_ForEach(self, s: N.ForEach, f):
+        it = self.eval(s.iterable, f)
+        items = list(it) if isinstance(it, str) else list(it.items)
+        for x in items:
+            f[s.var] = store(x)
+            if not self.loop_body(s.body, f):
+                break
+
+    def s_Match(self, s: N.Match, f):
+        v = self.eval(s.subject, f)
+        if isinstance(v, FbVariant):
+            for pat, body in s.cases:
+                if getattr(pat, "tag", -1) == v.tag:
+                    for name, x in zip(pat.binds, v.fields):
+                        f[name] = store(x)
+                    self.exec_block(body, f)
+                    return
+        else:
+            for pat, body in s.cases:
+                if self.eval(pat.literal, f) == v:
+                    self.exec_block(body, f)
+                    return
+        if s.otherwise is not None:
+            self.exec_block(s.otherwise, f)
+
+    def s_Return(self, s: N.Return, f):
+        if s.value is None and getattr(self, "depth", 0) == 0:
+            raise EndProgram()
+        raise ReturnSignal(None if s.value is None else self.eval(s.value, f))
+
+    def s_Stop(self, s, f):
+        raise StopSignal()
+
+    def s_Skip(self, s, f):
+        raise SkipSignal()
+
+    def s_ExprStmt(self, s: N.ExprStmt, f):
+        self.eval(s.expr, f)
+
+    def s_AddTo(self, s: N.AddTo, f):
+        value = store(self.eval(s.value, f))
+        self.target_value(s.target, f).items.append(value)
+
+    def s_Remove(self, s: N.Remove, f):
+        if s.index is not None:
+            idx = self.eval(s.index, f)
+            lst = self.target_value(s.target, f)
+            del lst.items[self.list_pos(s, idx, len(lst.items))]
+            return
+        value = self.eval(s.value, f)
+        lst = self.target_value(s.target, f)
+        for i, x in enumerate(lst.items):
+            if x == value:
+                del lst.items[i]
+                return
+
+    def s_ListOp(self, s: N.ListOp, f):
+        lst = self.target_value(s.target, f)
+        if s.op == "sort":
+            lst.items.sort()
+        else:
+            lst.items.reverse()
+
+    # ---------------------------------------------------------- expressions
+    def eval(self, e: N.Expr, f):
+        return getattr(self, "e_" + type(e).__name__)(e, f)
+
+    def e_IntLit(self, e, f):
+        return e.value
+
+    def e_DecLit(self, e, f):
+        return e.value
+
+    def e_BoolLit(self, e, f):
+        return e.value
+
+    def e_TextLit(self, e: N.TextLit, f):
+        if len(e.parts) == 1 and isinstance(e.parts[0], str):
+            return e.parts[0]
+        return "".join(p if isinstance(p, str) else self.eval(p, f) for p in e.parts)
+
+    def e_ListLit(self, e: N.ListLit, f):
+        return FbList([store(self.eval(x, f)) for x in e.items])
+
+    def e_Name(self, e: N.Name, f):
+        if e.kind == "var":
+            return f[e.name]
+        return FbVariant(e.enum_type, e.tag, ())
+
+    def e_Convert(self, e: N.Convert, f):
+        v = self.eval(e.operand, f)
+        if e.to == "decimal":
+            return float(v)
+        return fmt(v)
+
+    def e_Field(self, e: N.Field, f):
+        if e.kind == "variant":
+            return FbVariant(e.enum_type, e.tag, ())
+        return self.eval(e.obj, f).fields[e.index]
+
+    def e_Index(self, e: N.Index, f):
+        obj = self.eval(e.obj, f)
+        idx = self.eval(e.index, f)
+        if isinstance(obj, str):
+            n = len(obj)
+            if idx < 1 or idx > n:
+                if idx < 1:
+                    self.fail(e, f"There is no letter {idx}. Positions start at 1, so the first letter is letter 1.")
+                self.fail(e, f"You asked for letter {idx}, but the text only has {n} letter{'s' if n != 1 else ''}.")
+            return obj[idx - 1]
+        return obj.items[self.list_pos(e, idx, len(obj.items))]
+
+    def e_Length(self, e: N.Length, f):
+        v = self.eval(e.operand, f)
+        return len(v) if isinstance(v, str) else len(v.items)
+
+    def e_Ask(self, e: N.Ask, f):
+        prompt = None if e.prompt is None else self.eval(e.prompt, f)
+        while True:
+            if prompt:
+                self.out.write(prompt if prompt.endswith((" ", "\n")) else prompt + " ")
+            self.out.flush()
+            line = self.inp.readline()
+            if line == "":
+                self.fail(e, "There was no more input to read.")
+            line = line.rstrip("\n").rstrip("\r")
+            if e.kind == "text":
+                return line
+            if e.kind == "number":
+                v = parse_whole(line)
+                if v is not None:
+                    return v
+                self.out.write("Please type a whole number, like 42.\n")
+            else:
+                v = parse_decimal(line)
+                if v is not None:
+                    return v
+                self.out.write("Please type a number, like 3.5.\n")
+
+    def e_Random(self, e: N.Random, f):
+        lo = self.eval(e.low, f)
+        hi = self.eval(e.high, f)
+        if lo > hi:
+            self.fail(e, f"A random number from {lo} to {hi} is impossible: the first number must not be bigger.")
+        span = (hi - lo + 1) & MASK
+        r = self.next_random()
+        if span == 0:
+            v = r
+            return v - (1 << 64) if v > INT_MAX else v
+        return lo + (r % span)
+
+    def e_Unary(self, e: N.Unary, f):
+        v = self.eval(e.operand, f)
+        if e.op == "not":
+            return not v
+        if isinstance(v, float):
+            return -v
+        return self.check_int(e, -v)
+
+    def e_Binary(self, e: N.Binary, f):
+        op = e.op
+        if op == "and":
+            return bool(self.eval(e.left, f)) and bool(self.eval(e.right, f))
+        if op == "or":
+            return bool(self.eval(e.left, f)) or bool(self.eval(e.right, f))
+        a = self.eval(e.left, f)
+        b = self.eval(e.right, f)
+        if op == "+":
+            kind = getattr(e, "kind", "number")
+            if kind == "text":
+                return a + b
+            if kind == "list":
+                return FbList(list(a.items) + list(b.items))
+            if kind == "decimal":
+                return a + b
+            return self.check_int(e, a + b)
+        if op == "-":
+            return a - b if isinstance(a, float) else self.check_int(e, a - b)
+        if op == "*":
+            return a * b if isinstance(a, float) else self.check_int(e, a * b)
+        if op == "/":
+            if b == 0:
+                self.fail(e, "You can't divide by zero.")
+            return a / b
+        if op == "mod":
+            if b == 0:
+                self.fail(e, "You can't divide by zero (mod 0 has no answer).")
+            return a % b
+        if op == "==":
+            return a == b
+        if op == "!=":
+            return a != b
+        if op == "<":
+            return a < b
+        if op == ">":
+            return a > b
+        if op == "<=":
+            return a <= b
+        if op == ">=":
+            return a >= b
+        if op == "contains":
+            if isinstance(a, str):
+                return b in a
+            return any(x == b for x in a.items)
+        raise AssertionError(op)
+
+    def e_Call(self, e: N.Call, f):
+        args = [self.eval(a, f) for a in e.args]
+        kind = e.kind
+        if kind == "func":
+            return self.call(e, self.funcs[e.callee.name], args)
+        if kind == "struct":
+            st = e.struct_type
+            if not args:
+                return self.default(st)
+            return FbRecord(st, [store(a) for a in args])
+        if kind == "variant":
+            return FbVariant(e.enum_type, e.tag, tuple(store(a) for a in args))
+        return self.builtin(e, e.builtin, args)
+
+    def to_whole(self, e, d: float, how) -> int:
+        if d != d or d in (math.inf, -math.inf):
+            self.fail(e, "This Decimal is too big (or not a number) to turn into a whole Number.")
+        r = int(how(d))
+        if r < INT_MIN or r > INT_MAX:
+            self.fail(e, "This Decimal is too big (or not a number) to turn into a whole Number.")
+        return r
+
+    def builtin(self, e, name, args):
+        if name == "round":
+            return self.to_whole(e, args[0], round_half_away)
+        if name == "floor":
+            return self.to_whole(e, args[0], math.floor)
+        if name == "ceiling":
+            return self.to_whole(e, args[0], math.ceil)
+        if name == "abs":
+            v = args[0]
+            return abs(v) if isinstance(v, float) else self.check_int(e, abs(v))
+        if name == "sqrt":
+            if args[0] < 0:
+                self.fail(e, "You can't take the square root of a negative number.")
+            return math.sqrt(args[0])
+        if name == "min":
+            return args[0] if args[0] <= args[1] else args[1]
+        if name == "max":
+            return args[0] if args[0] >= args[1] else args[1]
+        if name == "power":
+            a, b = args
+            if isinstance(a, float):
+                try:
+                    return math.pow(a, b)
+                except ValueError:
+                    return math.nan
+                except OverflowError:
+                    odd = b == int(b) and int(b) % 2 == 1
+                    return -math.inf if (a < 0 and odd) else math.inf
+            if b < 0:
+                self.fail(e, "power(...) with whole Numbers needs an exponent of 0 or more. "
+                             "Use a Decimal (like 2.0) for fractions.")
+            result, base = 1, a
+            while b > 0:          # exponentiation by squaring, same as the C runtime
+                if b & 1:
+                    result = self.check_int(e, result * base)
+                b >>= 1
+                if b:
+                    base = self.check_int(e, base * base)
+            return result
+        if name == "to_number":
+            v = args[0]
+            if isinstance(v, int):
+                return v
+            r = parse_whole(v)
+            if r is None:
+                self.fail(e, f"I can't turn {quote_text(v)} into a whole Number.")
+            return r
+        if name == "to_decimal":
+            v = args[0]
+            if isinstance(v, float):
+                return v
+            r = parse_decimal(v)
+            if r is None:
+                self.fail(e, f"I can't turn {quote_text(v)} into a Decimal.")
+            return r
+        if name == "to_text":
+            return args[0]
+        if name == "uppercase":
+            return ascii_case(args[0], True)
+        if name == "lowercase":
+            return ascii_case(args[0], False)
+        if name == "trim":
+            return args[0].strip(WS)
+        if name == "split":
+            text, sep = args
+            if sep == "":
+                return FbList(list(text))
+            return FbList(text.split(sep))
+        if name == "join":
+            return args[1].join(args[0].items)
+        raise AssertionError(name)
+
+
+def run_program(prog: N.Program, out=None, inp=None):
+    """Run in a thread with a big stack so deep (but finite) recursion works."""
+    interp = Interpreter(prog, out, inp)
+    result = {}
+
+    def target():
+        try:
+            interp.run()
+        except BaseException as exc:  # pass errors back to the caller's thread
+            result["error"] = exc
+
+    old_limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(old_limit, MAX_DEPTH * 12 + 1000))
+    try:
+        old_size = threading.stack_size()
+        try:
+            threading.stack_size(512 * 1024 * 1024)
+        except (ValueError, RuntimeError):
+            pass
+        t = threading.Thread(target=target)
+        t.start()
+        t.join()
+        try:
+            threading.stack_size(old_size)
+        except (ValueError, RuntimeError):
+            pass
+    finally:
+        sys.setrecursionlimit(old_limit)
+    if "error" in result:
+        raise result["error"]

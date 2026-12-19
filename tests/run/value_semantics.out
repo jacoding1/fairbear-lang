@@ -1,0 +1,13 @@
+[1, 2, 3]
+[1, 2, 3, 4]
+Player(name: "Alice", scores: [10])
+Player(name: "Copy", scores: [10, 20])
+Player(name: "Alice", scores: [10])
+Player(name: "Alice", scores: [10, 100])
+Alice
+Changed
+[[0, 0], [0, 0]]
+[7, 0]
+[1, 2, 3, 10, 20, 30]
+[[50, 2], [1, 2]]
+[1, 2]

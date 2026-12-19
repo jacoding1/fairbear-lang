@@ -1,0 +1,7 @@
+print "before"
+let names = ["a", "b"]
+for each n in names:
+    if n is "b":
+        return
+    print n
+print "never printed"

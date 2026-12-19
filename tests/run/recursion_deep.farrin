@@ -1,0 +1,6 @@
+function count(n as Number) -> Number:
+    if n is 0:
+        return 0
+    return 1 + count(n - 1)
+
+print count(9000)

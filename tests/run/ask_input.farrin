@@ -1,0 +1,8 @@
+let name = ask "What is your name?"
+print "Hello, {name}!"
+let age = ask number "How old are you?"
+print "Next year you will be {age + 1}."
+let height = ask decimal "How tall (m)?"
+print "Double height: {height * 2}"
+let raw = ask
+print "raw: [{raw}]"

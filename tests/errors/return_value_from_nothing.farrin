@@ -1,0 +1,4 @@
+function shout(t as Text):
+    return uppercase(t)
+
+shout("a")

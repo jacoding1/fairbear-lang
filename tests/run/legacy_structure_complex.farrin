@@ -1,0 +1,12 @@
+structure Point:
+    x as Number
+    y as Number
+
+structure Rectangle:
+    width as Number
+    height as Number
+
+program:
+    let origin be a Point
+    let rect be a Rectangle
+    print "Complex structure test completed"

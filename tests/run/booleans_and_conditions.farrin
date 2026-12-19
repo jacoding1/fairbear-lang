@@ -1,0 +1,27 @@
+let x = 5
+if x is 5:
+    print "x is five"
+if x is not 5:
+    print "wrong"
+else:
+    print "x is still five"
+if x is less than 3:
+    print "small"
+else if x is less than 10:
+    print "medium"
+else:
+    print "large"
+print x is greater than 4
+print x is at least 5
+print x is at most 4
+print x is less than or equal to 5
+print x is greater than or equal to 6
+print x is equal to 5
+print x > 1 and x < 10
+print x < 1 or x > 10
+print not (x is 5)
+print x == 5
+print x != 5
+let sunny = true
+let warm = false
+print sunny and not warm

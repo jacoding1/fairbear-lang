@@ -1,0 +1,38 @@
+structure Point:
+    x as Number
+    y as Number
+
+structure Rectangle:
+    width as Number
+    height as Number
+    center as Point
+
+program:
+    let p be a Point = Point(5, 10)
+    print "Initial point:"
+    print p.x
+    print p.y
+    
+    set p.x to 15
+    set p.y to 25
+    
+    print "After field assignment:"
+    print p.x
+    print p.y
+    
+    let rect be a Rectangle = Rectangle(100, 50, Point(0, 0))
+    print "Initial rectangle center:"
+    print rect.center.x
+    print rect.center.y
+    
+    set rect.width to 200
+    set rect.height to 75
+    set rect.center to Point(10, 20)
+    
+    print "After field assignment:"
+    print rect.width
+    print rect.height
+    print rect.center.x
+    print rect.center.y
+    
+    print "Field assignment test completed"

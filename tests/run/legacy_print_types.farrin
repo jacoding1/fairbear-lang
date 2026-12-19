@@ -1,0 +1,8 @@
+program:
+    let name be a Text = "Jimmy"
+    let n be a Number = 7
+    let d be a Decimal = 3.5
+    print without newline "Hello, "
+    print name
+    print n
+    print d

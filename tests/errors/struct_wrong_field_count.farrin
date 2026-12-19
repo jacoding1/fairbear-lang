@@ -1,0 +1,5 @@
+structure Point:
+    x as Number
+    y as Number
+
+let p = Point(1)

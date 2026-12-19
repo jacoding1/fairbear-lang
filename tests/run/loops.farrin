@@ -1,0 +1,40 @@
+repeat 3 times:
+    print "hip hip hooray"
+for i from 1 to 5:
+    print without newline "{i} "
+print
+for i from 5 down to 1:
+    print without newline "{i} "
+print
+for i from 3 to 1:
+    print "never runs"
+let n = 0
+while n is less than 3:
+    print "n = {n}"
+    increase n by 1
+let count = 0
+repeat forever:
+    increase count by 1
+    if count is 4:
+        stop
+print "stopped at {count}"
+for i from 1 to 10:
+    if i mod 2 is 0:
+        skip
+    if i > 7:
+        stop
+    print without newline "{i} "
+print
+let total = 0
+for each v in [10, 20, 30]:
+    increase total by v
+print total
+let k = 0
+while true:
+    increase k by 1
+    if k < 3:
+        skip
+    stop
+print k
+repeat 0 times:
+    print "never"

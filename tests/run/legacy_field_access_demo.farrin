@@ -1,0 +1,7 @@
+structure Rectangle:
+    width as Number
+    height as Number
+
+program:
+    let rect be a Rectangle = Rectangle(10, 5)
+    print "Field access and constructor demo completed"

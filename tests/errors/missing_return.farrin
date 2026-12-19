@@ -1,0 +1,5 @@
+function sign(n as Number) -> Text:
+    if n < 0:
+        return "negative"
+
+print sign(1)

@@ -1,0 +1,30 @@
+program:
+    # Test for-each loops with different array types
+    let numbers be a list of Number = [1, 2, 3, 4, 5]
+    let names be a list of Text = ["Alice", "Bob", "Charlie"]
+    let flags be a list of Boolean = [true, false, true]
+    
+    print "Numbers:"
+    for each number in numbers:
+        print "  "
+        print without newline number
+        print ""
+    
+    print "Names:"
+    for each name in names:
+        print "  "
+        print without newline name
+        print ""
+    
+    print "Flags:"
+    for each flag in flags:
+        print "  "
+        print without newline flag
+        print ""
+    
+    # Test with empty array
+    let empty_numbers be a list of Number = []
+    print "Empty array iteration:"
+    for each num in empty_numbers:
+        print "This should not print"
+    print "Done with empty array"

@@ -1,0 +1,5 @@
+let x = 1
+if x is 1:
+    print "one"
+elif x is 2:
+    print "two"

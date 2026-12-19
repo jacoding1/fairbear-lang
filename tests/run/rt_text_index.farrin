@@ -1,0 +1,2 @@
+let t = "hey"
+print t[4]

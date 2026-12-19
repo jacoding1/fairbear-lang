@@ -1,0 +1,4 @@
+let n = 3
+match n:
+    when 1:
+        print "one"

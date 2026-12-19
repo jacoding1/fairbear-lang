@@ -1,0 +1,7 @@
+structure Person:
+    name as Text
+    age as Number
+    invalid_field
+
+program:
+    print "This should fail"

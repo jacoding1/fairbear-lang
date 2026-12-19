@@ -1,0 +1,779 @@
+"""C code generator: checked Fairbear syntax tree -> one standalone C11 file.
+
+Memory rules (see runtime/fairbear_runtime.h):
+  * every expression is lowered into a temporary, in evaluation order, so
+    the C program does things in exactly the same order as the interpreter;
+  * temporaries are either *owned* (released at the end of the statement)
+    or *borrowed* (a view into a variable that outlives the statement);
+  * variables own one reference; storing retains, leaving a scope releases;
+  * `return`, `stop` and `skip` release everything they jump out of.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Dict, List, Optional, Tuple
+
+from . import nodes as N
+from .types import BOOLEAN, DECIMAL, NOTHING, NUMBER, TEXT, EnumType, ListType, StructType, Type
+
+RUNTIME_PATH = os.path.join(os.path.dirname(__file__), "runtime", "fairbear_runtime.h")
+
+
+def mangle(name: str) -> str:
+    return "".join(c if (c.isascii() and (c.isalnum() or c == "_")) else f"_u{ord(c):04x}" for c in name)
+
+
+def c_string(s: str) -> str:
+    out = ['"']
+    for b in s.encode("utf-8"):
+        ch = chr(b)
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "?":
+            out.append("\\?")
+        elif 32 <= b < 127:
+            out.append(ch)
+        else:
+            out.append("\\%03o" % b)
+    out.append('"')
+    return "".join(out)
+
+
+def c_double(d: float) -> str:
+    r = repr(float(d))
+    if r in ("inf", "-inf", "nan"):
+        return {"inf": "HUGE_VAL", "-inf": "(-HUGE_VAL)", "nan": "(0.0/0.0)"}[r]
+    if "." not in r and "e" not in r and "E" not in r:
+        r += ".0"
+    return r
+
+
+def c_int(n: int) -> str:
+    if n == -(2 ** 63):
+        return "INT64_MIN"
+    return f"INT64_C({n})"
+
+
+def is_obj(t: Optional[Type]) -> bool:
+    return t is not None and t.is_object
+
+
+class Scope:
+    def __init__(self, kind: str, brk: str = "", cont: str = ""):
+        self.kind = kind            # "func" | "block" | "loop"
+        self.vars: List[str] = []   # C names that own an object reference
+        self.brk = brk
+        self.cont = cont
+
+
+class CGen:
+    def __init__(self, prog: N.Program):
+        self.prog = prog
+        self.lines: List[str] = []
+        self.ind = 0
+        self.literals: Dict[str, str] = {}
+        self.counter = 0
+        self.scopes: List[Scope] = []
+        self.temps: Optional[List[Tuple[str, bool]]] = None
+        self.in_main = False
+
+    # -------------------------------------------------------------- output
+    def emit(self, line: str):
+        self.lines.append("    " * self.ind + line)
+
+    def fresh(self, prefix: str) -> str:
+        self.counter += 1
+        return f"{prefix}{self.counter}"
+
+    def lit_text(self, s: str) -> str:
+        if s not in self.literals:
+            self.literals[s] = f"L{len(self.literals)}"
+        return self.literals[s]
+
+    # ---------------------------------------------------------- statements
+    def begin_stmt(self, line: int):
+        self.emit("{" + f" /* line {line} */")
+        self.ind += 1
+        self.temps = []
+        return len(self.lines)
+
+    def end_stmt(self, mark: int):
+        temps = self.temps or []
+        for name, owned in reversed(temps):
+            if owned:
+                self.emit(f"fb_release({name});")
+        if temps:
+            decl = "    " * self.ind + "FbValue " + ", ".join(f"{n} = {{0}}" for n, _ in temps) + ";"
+            self.lines.insert(mark, decl)
+        self.ind -= 1
+        self.emit("}")
+        self.temps = None
+
+    def release_temps_now(self):
+        for name, owned in reversed(self.temps or []):
+            if owned:
+                self.emit(f"fb_release({name});")
+                self.emit(f"{name} = fb_nothing();")
+
+    def temp(self, owned: bool, ty: Optional[Type]) -> str:
+        name = self.fresh("t")
+        self.temps.append((name, owned and is_obj(ty)))
+        return name
+
+    def set_temp(self, expr: str, owned: bool, ty: Optional[Type]) -> str:
+        t = self.temp(owned, ty)
+        self.emit(f"{t} = {expr};")
+        return t
+
+    def declare_var(self, cname: str, ty: Type):
+        self.emit(f"FbValue {cname} = {{0}};")
+        if is_obj(ty):
+            self.scopes[-1].vars.append(cname)
+
+    def release_scope(self, scope: Scope):
+        for v in reversed(scope.vars):
+            self.emit(f"fb_release({v});")
+
+    def block(self, body: List[N.Stmt], pre=None):
+        self.emit("{")
+        self.ind += 1
+        self.scopes.append(Scope("block"))
+        if pre:
+            pre()
+        for s in body:
+            self.stmt(s)
+        self.release_scope(self.scopes.pop())
+        self.ind -= 1
+        self.emit("}")
+
+    def stmt(self, s: N.Stmt):
+        getattr(self, "s_" + type(s).__name__)(s)
+
+    def s_Let(self, s: N.Let):
+        cname = "v_" + mangle(s.name)
+        self.declare_var(cname, s.ty)
+        mark = self.begin_stmt(s.line)
+        if s.value is None:
+            self.emit(f"fb_set_owned(&{cname}, {self.default(s.ty)});")
+        else:
+            v = self.expr(s.value)
+            self.emit(f"fb_assign(&{cname}, {v});")
+        self.end_stmt(mark)
+
+    def place(self, t: N.Expr, line: int) -> str:
+        """C expression of type FbValue* for a changeable place (copy-on-write)."""
+        if isinstance(t, N.Name):
+            return "&v_" + mangle(t.name)
+        if isinstance(t, N.Field):
+            base = self.place(t.obj, line)
+            p = self.fresh("p")
+            self.emit(f"FbValue *{p} = fb_field_slot({base}, {t.index});")
+            return p
+        base = self.place(t.obj, line)
+        i = self.expr(t.index)
+        p = self.fresh("p")
+        self.emit(f"FbValue *{p} = fb_list_slot({base}, FB_N({i}), {t.line});")
+        return p
+
+    def owned_value(self, e: N.Expr) -> str:
+        v = self.expr(e)
+        o = self.fresh("o")
+        self.emit(f"FbValue {o} = {v};")
+        self.emit(f"fb_retain({o});")
+        return o
+
+    def s_Assign(self, s: N.Assign):
+        mark = self.begin_stmt(s.line)
+        o = self.owned_value(s.value)
+        p = self.place(s.target, s.line)
+        self.emit(f"fb_set_owned({p}, {o});")
+        self.end_stmt(mark)
+
+    def s_AddTo(self, s: N.AddTo):
+        mark = self.begin_stmt(s.line)
+        o = self.owned_value(s.value)
+        p = self.place(s.target, s.line)
+        self.emit(f"fb_list_push_owned({p}, {o});")
+        self.end_stmt(mark)
+
+    def s_Remove(self, s: N.Remove):
+        mark = self.begin_stmt(s.line)
+        if s.index is not None:
+            i = self.expr(s.index)
+            p = self.place(s.target, s.line)
+            self.emit(f"fb_list_remove_at({p}, FB_N({i}), {s.line});")
+        else:
+            o = self.owned_value(s.value)
+            p = self.place(s.target, s.line)
+            self.emit(f"fb_list_remove_value({p}, {o});")
+            self.emit(f"fb_release({o});")
+        self.end_stmt(mark)
+
+    def s_ListOp(self, s: N.ListOp):
+        mark = self.begin_stmt(s.line)
+        p = self.place(s.target, s.line)
+        self.emit(f"fb_list_{s.op}({p});")
+        self.end_stmt(mark)
+
+    def s_Print(self, s: N.Print):
+        mark = self.begin_stmt(s.line)
+        v = "fb_nothing()" if s.value is None else self.expr(s.value)
+        self.emit(f"fb_print({v}, {1 if s.newline else 0});")
+        self.end_stmt(mark)
+
+    def s_ExprStmt(self, s: N.ExprStmt):
+        mark = self.begin_stmt(s.line)
+        self.expr(s.expr)
+        self.end_stmt(mark)
+
+    def cond_into(self, var: str, cond: N.Expr):
+        mark = self.begin_stmt(cond.line)
+        c = self.expr(cond)
+        self.emit(f"{var} = FB_B({c});")
+        self.end_stmt(mark)
+
+    def s_If(self, s: N.If):
+        c = self.fresh("c")
+        self.emit("{")
+        self.ind += 1
+        self.emit(f"int {c} = 0;")
+        self.if_chain(c, s.branches, s.else_body)
+        self.ind -= 1
+        self.emit("}")
+
+    def if_chain(self, c, branches, else_body):
+        cond, body = branches[0]
+        self.cond_into(c, cond)
+        self.emit(f"if ({c})")
+        self.block(body)
+        rest = branches[1:]
+        if rest or else_body is not None:
+            self.emit("else {")
+            self.ind += 1
+            if rest:
+                self.if_chain(c, rest, else_body)
+            else:
+                for st in []:
+                    pass
+                self.block(else_body)
+            self.ind -= 1
+            self.emit("}")
+
+    def loop_scope(self) -> Scope:
+        sc = Scope("loop", self.fresh("brk"), self.fresh("cont"))
+        self.scopes.append(sc)
+        return sc
+
+    def loop_body(self, sc: Scope, body, pre=None):
+        self.emit("{")
+        self.ind += 1
+        if pre:
+            pre()
+        self.block(body)
+        self.emit(f"{sc.cont}: ;")
+        self.ind -= 1
+
+    def end_loop(self, sc: Scope):
+        self.emit("}")
+        self.emit(f"{sc.brk}: ;")
+        self.scopes.pop()
+        self.release_scope(sc)
+        self.ind -= 1
+        self.emit("}")
+
+    def s_While(self, s: N.While):
+        self.emit("{")
+        self.ind += 1
+        sc = self.loop_scope()
+        c = self.fresh("c")
+        self.emit(f"int {c} = 0;")
+        self.emit("for (;;)")
+        self.loop_body(sc, s.body, pre=lambda: (self.cond_into(c, s.cond), self.emit(f"if (!{c}) break;")))
+        self.end_loop(sc)
+
+    def s_Repeat(self, s: N.Repeat):
+        self.emit("{")
+        self.ind += 1
+        sc = self.loop_scope()
+        if s.count is None:
+            self.emit("for (;;)")
+        else:
+            n, i = self.fresh("n"), self.fresh("i")
+            self.emit(f"int64_t {n} = 0, {i};")
+            mark = self.begin_stmt(s.line)
+            v = self.expr(s.count)
+            self.emit(f"{n} = FB_N({v});")
+            self.end_stmt(mark)
+            self.emit(f"for ({i} = 0; {i} < {n}; {i}++)")
+        self.loop_body(sc, s.body)
+        self.end_loop(sc)
+
+    def s_ForRange(self, s: N.ForRange):
+        self.emit("{")
+        self.ind += 1
+        sc = self.loop_scope()
+        a, b, i = self.fresh("a"), self.fresh("b"), self.fresh("i")
+        var = "v_" + mangle(s.var)
+        self.emit(f"int64_t {a} = 0, {b} = 0, {i};")
+        self.emit(f"FbValue {var} = {{0}};")
+        mark = self.begin_stmt(s.line)
+        va = self.expr(s.start)
+        self.emit(f"{a} = FB_N({va});")
+        vb = self.expr(s.end)
+        self.emit(f"{b} = FB_N({vb});")
+        self.end_stmt(mark)
+        cmp = ">=" if s.down else "<="
+        step = f"{i}--" if s.down else f"{i}++"
+        self.emit(f"if ({a} {cmp} {b})")
+        self.emit(f"for ({i} = {a};; {step})")
+        self.loop_body(sc, s.body, pre=lambda: self.emit(f"{var} = fb_num({i});"))
+        self.emit(f"    if ({i} == {b}) break;")
+        self.end_loop(sc)
+
+    def s_ForEach(self, s: N.ForEach):
+        self.emit("{")
+        self.ind += 1
+        sc = self.loop_scope()
+        it, i = self.fresh("it"), self.fresh("i")
+        var = "v_" + mangle(s.var)
+        self.emit(f"FbValue {it} = {{0}};")
+        self.emit(f"FbValue {var} = {{0}};")
+        self.emit(f"int64_t {i};")
+        sc.vars.extend([it, var])
+        mark = self.begin_stmt(s.line)
+        v = self.expr(s.iterable)
+        if s.iterable.ty is TEXT:
+            self.emit(f"{it} = fb_text_chars({v});")
+        else:
+            self.emit(f"fb_assign(&{it}, {v});")
+        self.end_stmt(mark)
+        self.emit(f"for ({i} = 0; {i} < FB_LIST({it})->len; {i}++)")
+        self.loop_body(sc, s.body, pre=lambda: self.emit(f"fb_assign(&{var}, FB_LIST({it})->items[{i}]);"))
+        self.end_loop(sc)
+
+    def s_Match(self, s: N.Match):
+        self.emit("{")
+        self.ind += 1
+        sc = Scope("block")
+        self.scopes.append(sc)
+        m = self.fresh("m")
+        self.emit(f"FbValue {m} = {{0}};")
+        sc.vars.append(m)
+        mark = self.begin_stmt(s.line)
+        v = self.expr(s.subject)
+        self.emit(f"fb_assign(&{m}, {v});")
+        self.end_stmt(mark)
+        if isinstance(s.subject_ty, EnumType):
+            self.emit(f"switch (fb_tag({m})) {{")
+            for pat, body in s.cases:
+                self.emit(f"case {pat.tag}:")
+
+                def binds(pat=pat):
+                    for k, (b, bt) in enumerate(zip(pat.binds, pat.bind_types)):
+                        cname = "v_" + mangle(b)
+                        self.declare_var(cname, bt)
+                        self.emit(f"fb_assign(&{cname}, fb_field({m}, {k}));")
+                self.block(body, pre=binds)
+                self.emit("    break;")
+            if s.otherwise is not None:
+                self.emit("default:")
+                self.block(s.otherwise)
+                self.emit("    break;")
+            self.emit("}")
+        else:
+            first = True
+            for pat, body in s.cases:
+                lit = self.const(pat.literal)
+                self.emit(f"{'if' if first else 'else if'} (fb_equal({m}, {lit}))")
+                self.block(body)
+                first = False
+            if s.otherwise is not None:
+                if first:
+                    self.block(s.otherwise)
+                else:
+                    self.emit("else")
+                    self.block(s.otherwise)
+        self.scopes.pop()
+        self.release_scope(sc)
+        self.ind -= 1
+        self.emit("}")
+
+    def const(self, e: N.Expr) -> str:
+        if isinstance(e, N.Convert):
+            return f"fb_dec({c_double(float(e.operand.value))})"
+        if isinstance(e, N.IntLit):
+            return f"fb_num({c_int(e.value)})"
+        if isinstance(e, N.DecLit):
+            return f"fb_dec({c_double(e.value)})"
+        if isinstance(e, N.BoolLit):
+            return f"fb_bool({1 if e.value else 0})"
+        if isinstance(e, N.TextLit):
+            return self.lit_text("".join(p for p in e.parts if isinstance(p, str)))
+        raise AssertionError(e)
+
+    def release_until(self, kind_stop) -> None:
+        for sc in reversed(self.scopes):
+            if kind_stop(sc):
+                return
+            self.release_scope(sc)
+
+    def innermost_loop(self) -> Scope:
+        for sc in reversed(self.scopes):
+            if sc.kind == "loop":
+                return sc
+        raise AssertionError("stop outside loop")
+
+    def s_Stop(self, s):
+        loop = self.innermost_loop()
+        self.release_until(lambda sc: sc is loop)
+        self.emit(f"goto {loop.brk};")
+
+    def s_Skip(self, s):
+        loop = self.innermost_loop()
+        self.release_until(lambda sc: sc is loop)
+        self.emit(f"goto {loop.cont};")
+
+    def s_Return(self, s: N.Return):
+        mark = self.begin_stmt(s.line)
+        if s.value is not None:
+            v = self.expr(s.value)
+            self.emit(f"FbValue r_ = {v};")
+            self.emit("fb_retain(r_);")
+            self.release_temps_now()
+            self.release_until(lambda sc: False)
+            self.emit("fb_depth--;")
+            self.emit("return r_;")
+        else:
+            self.release_until(lambda sc: False)
+            if self.in_main:
+                self.emit("return;")
+            else:
+                self.emit("fb_depth--;")
+                self.emit("return fb_nothing();")
+        self.end_stmt(mark)
+
+    # -------------------------------------------------------- defaults
+    def default(self, t: Type) -> str:
+        if t is NUMBER:
+            return "fb_num(0)"
+        if t is DECIMAL:
+            return "fb_dec(0.0)"
+        if t is BOOLEAN:
+            return "fb_bool(0)"
+        if t is TEXT:
+            return self.lit_text("")
+        if isinstance(t, ListType):
+            return "fb_list_new(0)"
+        if isinstance(t, (StructType, EnumType)):
+            return f"D_{mangle(t.name)}()"
+        return "fb_nothing()"
+
+    # ------------------------------------------------------- expressions
+    def expr(self, e: N.Expr) -> str:
+        return getattr(self, "e_" + type(e).__name__)(e)
+
+    def e_IntLit(self, e):
+        return f"fb_num({c_int(e.value)})"
+
+    def e_DecLit(self, e):
+        return f"fb_dec({c_double(e.value)})"
+
+    def e_BoolLit(self, e):
+        return f"fb_bool({1 if e.value else 0})"
+
+    def e_TextLit(self, e: N.TextLit):
+        parts = [self.lit_text(p) if isinstance(p, str) else self.expr(p) for p in e.parts if p != ""]
+        if not parts:
+            return self.lit_text("")
+        acc = parts[0]
+        for p in parts[1:]:
+            acc = self.set_temp(f"fb_concat({acc}, {p})", True, TEXT)
+        return acc
+
+    def e_ListLit(self, e: N.ListLit):
+        t = self.set_temp(f"fb_list_new({len(e.items)})", True, e.ty)
+        for it in e.items:
+            v = self.expr(it)
+            self.emit(f"fb_list_push(&{t}, {v});")
+        return t
+
+    def e_Name(self, e: N.Name):
+        if e.kind == "var":
+            return "v_" + mangle(e.name)
+        return self.set_temp(f"fb_variant_new(&T_{mangle(e.enum_type.name)}, {e.tag}, 0)", True, e.ty)
+
+    def e_Convert(self, e: N.Convert):
+        v = self.expr(e.operand)
+        if e.to == "decimal":
+            return self.set_temp(f"fb_dec((double)FB_N({v}))", False, DECIMAL)
+        return self.set_temp(f"fb_to_text({v})", True, TEXT)
+
+    def e_Field(self, e: N.Field):
+        if e.kind == "variant":
+            return self.set_temp(f"fb_variant_new(&T_{mangle(e.enum_type.name)}, {e.tag}, 0)", True, e.ty)
+        v = self.expr(e.obj)
+        return self.set_temp(f"fb_field({v}, {e.index})", False, e.ty)
+
+    def e_Index(self, e: N.Index):
+        v = self.expr(e.obj)
+        i = self.expr(e.index)
+        if e.obj.ty is TEXT:
+            return self.set_temp(f"fb_text_at({v}, FB_N({i}), {e.line})", True, TEXT)
+        return self.set_temp(f"fb_list_get({v}, FB_N({i}), {e.line})", False, e.ty)
+
+    def e_Length(self, e: N.Length):
+        v = self.expr(e.operand)
+        return self.set_temp(f"fb_num(fb_length({v}))", False, NUMBER)
+
+    def e_Ask(self, e: N.Ask):
+        p = "fb_nothing()" if e.prompt is None else self.expr(e.prompt)
+        kind = {"text": 0, "number": 1, "decimal": 2}[e.kind]
+        return self.set_temp(f"fb_ask({p}, {kind}, {e.line})", True, e.ty)
+
+    def e_Random(self, e: N.Random):
+        lo = self.expr(e.low)
+        hi = self.expr(e.high)
+        return self.set_temp(f"fb_num(fb_random(FB_N({lo}), FB_N({hi}), {e.line}))", False, NUMBER)
+
+    def e_Unary(self, e: N.Unary):
+        v = self.expr(e.operand)
+        if e.op == "not":
+            return self.set_temp(f"fb_bool(!FB_B({v}))", False, BOOLEAN)
+        if e.ty is DECIMAL:
+            return self.set_temp(f"fb_dec(-FB_D({v}))", False, DECIMAL)
+        return self.set_temp(f"fb_num(fb_neg_i(FB_N({v}), {e.line}))", False, NUMBER)
+
+    def e_Binary(self, e: N.Binary):
+        op = e.op
+        if op in ("and", "or"):
+            t = self.temp(False, BOOLEAN)
+            a = self.expr(e.left)
+            self.emit(f"{t} = {a};")
+            self.emit(f"if ({'' if op == 'and' else '!'}FB_B({t})) {{")
+            self.ind += 1
+            b = self.expr(e.right)
+            self.emit(f"{t} = {b};")
+            self.ind -= 1
+            self.emit("}")
+            return t
+        a = self.expr(e.left)
+        b = self.expr(e.right)
+        lt = e.left.ty
+        line = e.line
+        if op == "+":
+            kind = getattr(e, "kind", "number")
+            if kind == "text":
+                return self.set_temp(f"fb_concat({a}, {b})", True, TEXT)
+            if kind == "list":
+                return self.set_temp(f"fb_list_concat({a}, {b})", True, e.ty)
+            if kind == "decimal":
+                return self.set_temp(f"fb_dec(FB_D({a}) + FB_D({b}))", False, DECIMAL)
+            return self.set_temp(f"fb_num(fb_add_i(FB_N({a}), FB_N({b}), {line}))", False, NUMBER)
+        if op in ("-", "*"):
+            if lt is DECIMAL:
+                return self.set_temp(f"fb_dec(FB_D({a}) {op} FB_D({b}))", False, DECIMAL)
+            fn = "fb_sub_i" if op == "-" else "fb_mul_i"
+            return self.set_temp(f"fb_num({fn}(FB_N({a}), FB_N({b}), {line}))", False, NUMBER)
+        if op == "/":
+            return self.set_temp(f"fb_dec(fb_div_d(FB_D({a}), FB_D({b}), {line}))", False, DECIMAL)
+        if op == "mod":
+            return self.set_temp(f"fb_num(fb_mod_i(FB_N({a}), FB_N({b}), {line}))", False, NUMBER)
+        if op in ("==", "!="):
+            neg = "!" if op == "!=" else ""
+            if lt is NUMBER:
+                return self.set_temp(f"fb_bool(FB_N({a}) {op} FB_N({b}))", False, BOOLEAN)
+            if lt is DECIMAL:
+                return self.set_temp(f"fb_bool(FB_D({a}) {op} FB_D({b}))", False, BOOLEAN)
+            return self.set_temp(f"fb_bool({neg}fb_equal({a}, {b}))", False, BOOLEAN)
+        if op in ("<", ">", "<=", ">="):
+            if lt is NUMBER:
+                return self.set_temp(f"fb_bool(FB_N({a}) {op} FB_N({b}))", False, BOOLEAN)
+            if lt is DECIMAL:
+                return self.set_temp(f"fb_bool(FB_D({a}) {op} FB_D({b}))", False, BOOLEAN)
+            return self.set_temp(f"fb_bool(fb_text_cmp({a}, {b}) {op} 0)", False, BOOLEAN)
+        if op == "contains":
+            return self.set_temp(f"fb_bool(fb_contains({a}, {b}))", False, BOOLEAN)
+        raise AssertionError(op)
+
+    def e_Call(self, e: N.Call):
+        args = [self.expr(a) for a in e.args]
+        if e.kind == "func":
+            return self.set_temp(f"f_{mangle(e.callee.name)}({', '.join(args)})", True, e.ty)
+        if e.kind == "struct":
+            st = e.struct_type
+            if not args:
+                return self.set_temp(self.default(st), True, st)
+            t = self.set_temp(f"fb_struct_new(&T_{mangle(st.name)}, {len(args)})", True, st)
+            for k, a in enumerate(args):
+                self.emit(f"fb_init_field({t}, {k}, {a});")
+            return t
+        if e.kind == "variant":
+            et = e.enum_type
+            t = self.set_temp(f"fb_variant_new(&T_{mangle(et.name)}, {e.tag}, {len(args)})", True, et)
+            for k, a in enumerate(args):
+                self.emit(f"fb_init_field({t}, {k}, {a});")
+            return t
+        return self.builtin(e, e.builtin, args)
+
+    def builtin(self, e: N.Call, name: str, args: List[str]) -> str:
+        line = e.line
+        t0 = e.args[0].ty if e.args else None
+        if name in ("round", "floor", "ceiling"):
+            how = {"floor": 0, "ceiling": 1, "round": 2}[name]
+            return self.set_temp(f"fb_num(fb_to_whole(FB_D({args[0]}), {how}, {line}))", False, NUMBER)
+        if name == "abs":
+            if t0 is DECIMAL:
+                return self.set_temp(f"fb_dec(fabs(FB_D({args[0]})))", False, DECIMAL)
+            return self.set_temp(f"fb_num(fb_abs_i(FB_N({args[0]}), {line}))", False, NUMBER)
+        if name == "sqrt":
+            return self.set_temp(f"fb_dec(fb_sqrt(FB_D({args[0]}), {line}))", False, DECIMAL)
+        if name in ("min", "max"):
+            cmp = "<=" if name == "min" else ">="
+            acc = "FB_N" if e.ty is NUMBER else "FB_D"
+            a, b = args
+            return self.set_temp(f"({acc}({a}) {cmp} {acc}({b}) ? {a} : {b})", False, e.ty)
+        if name == "power":
+            if e.ty is NUMBER:
+                return self.set_temp(f"fb_num(fb_power_i(FB_N({args[0]}), FB_N({args[1]}), {line}))", False, NUMBER)
+            return self.set_temp(f"fb_dec(pow(FB_D({args[0]}), FB_D({args[1]})))", False, DECIMAL)
+        if name == "to_number":
+            if t0 is NUMBER:
+                return args[0]
+            return self.set_temp(f"fb_num(fb_to_number({args[0]}, {line}))", False, NUMBER)
+        if name == "to_decimal":
+            if t0 is DECIMAL:
+                return args[0]
+            return self.set_temp(f"fb_dec(fb_to_decimal({args[0]}, {line}))", False, DECIMAL)
+        if name == "to_text":
+            return args[0]
+        if name in ("uppercase", "lowercase"):
+            return self.set_temp(f"fb_case({args[0]}, {1 if name == 'uppercase' else 0})", True, TEXT)
+        if name == "trim":
+            return self.set_temp(f"fb_trim({args[0]})", True, TEXT)
+        if name == "split":
+            return self.set_temp(f"fb_split({args[0]}, {args[1]})", True, e.ty)
+        if name == "join":
+            return self.set_temp(f"fb_join({args[0]}, {args[1]})", True, TEXT)
+        raise AssertionError(name)
+
+    # ---------------------------------------------------------- program
+    def function(self, f: N.FuncDef):
+        sig = self.prog.func_sigs[f.name]
+        params = ", ".join(f"FbValue v_{mangle(p.name)}" for p in f.params) or "void"
+        self.emit(f"static FbValue f_{mangle(f.name)}({params}) {{")
+        self.ind += 1
+        sc = Scope("func")
+        self.scopes = [sc]
+        self.in_main = False
+        self.emit(f"fb_enter({c_string(f.name)}, {f.line});")
+        for p, pt in zip(f.params, sig.params):
+            if is_obj(pt):
+                cname = f"v_{mangle(p.name)}"
+                self.emit(f"fb_retain({cname});")
+                sc.vars.append(cname)
+        for s in f.body:
+            self.stmt(s)
+        self.release_scope(sc)
+        self.emit("fb_depth--;")
+        self.emit("return fb_nothing();")
+        self.ind -= 1
+        self.emit("}")
+        self.emit("")
+
+    def main(self):
+        self.emit("static void fb_program(void) {")
+        self.ind += 1
+        sc = Scope("func")
+        self.scopes = [sc]
+        self.in_main = True
+        for s in self.prog.main:
+            self.stmt(s)
+        self.release_scope(sc)
+        self.ind -= 1
+        self.emit("}")
+        self.emit("")
+
+    def type_infos(self) -> List[str]:
+        out = []
+        for st in self.prog.struct_types:
+            m = mangle(st.name)
+            names = ", ".join(c_string(f) for f in st.fields)
+            out.append(f"static const char *const TN_{m}[] = {{{names}}};")
+            out.append(f"static const FbType T_{m} = {{{c_string(st.name)}, 0, {len(st.fields)}, TN_{m}, NULL}};")
+        for et in self.prog.enum_types:
+            m = mangle(et.name)
+            names = ", ".join(c_string(v) for v in et.variants)
+            arity = ", ".join(str(len(p)) for p in et.payloads)
+            out.append(f"static const char *const TN_{m}[] = {{{names}}};")
+            out.append(f"static const int TA_{m}[] = {{{arity}}};")
+            out.append(f"static const FbType T_{m} = {{{c_string(et.name)}, 1, {len(et.variants)}, TN_{m}, TA_{m}}};")
+        return out
+
+    def default_makers(self):
+        types = list(self.prog.struct_types) + list(self.prog.enum_types)
+        for t in types:
+            self.emit(f"static FbValue D_{mangle(t.name)}(void);")
+        for t in types:
+            m = mangle(t.name)
+            self.emit(f"static FbValue D_{m}(void) {{")
+            self.ind += 1
+            if isinstance(t, StructType):
+                fts = t.field_types
+                self.emit(f"FbValue r = fb_struct_new(&T_{m}, {len(fts)});")
+            else:
+                fts = t.payloads[0] if t.payloads else []
+                self.emit(f"FbValue r = fb_variant_new(&T_{m}, 0, {len(fts)});")
+            for k, ft in enumerate(fts):
+                d = self.default(ft)
+                if ft is TEXT:
+                    self.emit(f"fb_init_field(r, {k}, {d});")
+                else:
+                    self.emit(f"FB_REC(r)->f[{k}] = {d};")
+            self.emit("return r;")
+            self.ind -= 1
+            self.emit("}")
+
+    def generate(self, source_name: str = "program.farrin") -> str:
+        body_lines = []
+        self.lines = body_lines
+        self.default_makers()
+        self.emit("")
+        for f in self.prog.functions:
+            params = ", ".join("FbValue" for _ in f.params) or "void"
+            self.emit(f"static FbValue f_{mangle(f.name)}({params});")
+        self.emit("")
+        for f in self.prog.functions:
+            self.function(f)
+        self.main()
+        with open(RUNTIME_PATH, "r", encoding="utf-8") as fh:
+            runtime = fh.read()
+        head = [f"/* Generated by the Fairbear compiler from {os.path.basename(source_name)}.",
+                " * Standalone C11: compile with  cc -std=c11 -O2 this.c -lm -pthread */",
+                "", runtime, "", "/* ---------------- program ---------------- */"]
+        head.extend(self.type_infos())
+        for text, name in self.literals.items():
+            head.append(f"static FbValue {name};")
+        head.append("static void fb_init_literals(void) {")
+        for text, name in self.literals.items():
+            head.append(f"    {name} = fb_text_lit({c_string(text)}, {len(text.encode('utf-8'))});")
+        head.append("}")
+        head.append("static void fb_free_literals(void) {")
+        for text, name in self.literals.items():
+            head.append(f"    free({name}.u.o);")
+        head.append("}")
+        tail = ["int main(void) {",
+                "    fb_init();",
+                "    fb_init_literals();",
+                "    fb_run_program();",
+                "    fb_finish();",
+                "    fb_free_literals();",
+                "    return 0;",
+                "}", ""]
+        return "\n".join(head + body_lines + tail)
+
+
+def generate_c(prog: N.Program, source_name: str = "program.farrin") -> str:
+    return CGen(prog).generate(source_name)

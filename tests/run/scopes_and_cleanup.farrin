@@ -1,0 +1,35 @@
+# Exercises releasing memory on every exit path (stop, skip, return).
+structure Box:
+    items as list of Text
+
+function find(boxes as list of Box, want as Text) -> Number:
+    let i = 0
+    for each b in boxes:
+        increase i by 1
+        let label = "box {i}"
+        for each it in b.items:
+            let copy = it + "!"
+            if it is want:
+                return i
+    return 0
+
+let boxes = [Box(["a", "b"]), Box(["c"]), Box(["d", "e"])]
+print find(boxes, "d")
+print find(boxes, "z")
+for each b in boxes:
+    let t = join(b.items, "")
+    if t is "c":
+        skip
+    if t is "de":
+        stop
+    print t
+let round_trip = 0
+while round_trip < 3:
+    let temp = [round_trip]
+    increase round_trip by 1
+    match round_trip:
+        when 2:
+            let inner = "two"
+            skip
+        otherwise:
+            print round_trip
