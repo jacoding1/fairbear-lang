@@ -52,15 +52,35 @@ def run(mode, src, stdin_text, extra=(), screenshot=None, input_script=None):
     if input_script:
         env["FAIRBEAR_INPUT"] = input_script
     cmd = CLI + ["run", f"--{mode}", *extra, src] + list(ARGS.get(src, []))
+    code, out, err = run_tree(cmd, stdin_text or b"", env, int(os.environ.get("FAIRBEAR_TEST_TIMEOUT", "120")))
+    if code is None:
+        return None, "", f"timed out. Output so far:\n{out[-600:]}\n{err[-600:]}"
+    return code, out.replace("\r\n", "\n"), err.replace("\r\n", "\n")
+
+
+def run_tree(cmd, stdin_bytes, env, timeout):
+    """Run cmd; on timeout kill it *and everything it started* (the compiled program),
+    otherwise a hung grandchild keeps the pipes open and the test run waits forever."""
+    kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, **kw)
     try:
-        res = subprocess.run(cmd, input=stdin_text or b"", stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, env=env, timeout=int(os.environ.get("FAIRBEAR_TEST_TIMEOUT", "120")))
-    except subprocess.TimeoutExpired as e:
-        partial = (e.stdout or b"").decode("utf-8", "replace")[-600:]
-        perr = (e.stderr or b"").decode("utf-8", "replace")[-600:]
-        return None, "", f"timed out. Output so far:\n{partial}\n{perr}"
-    return res.returncode, res.stdout.decode("utf-8", "replace").replace("\r\n", "\n"), \
-        res.stderr.decode("utf-8", "replace").replace("\r\n", "\n")
+        out, err = p.communicate(stdin_bytes, timeout=timeout)
+        return p.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+        else:
+            import signal
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:
+                pass
+        try:
+            out, err = p.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, err = b"", b""
+        return None, (out or b"").decode("utf-8", "replace"), (err or b"").decode("utf-8", "replace")
 
 
 def check_run(name, modes, update=False):
