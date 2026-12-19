@@ -171,11 +171,6 @@ function schedule(doc, delay) {
   timers.set(key, setTimeout(() => check(doc), delay));
 }
 
-function quote(s) {
-  if (isWindows) return `"${s.replace(/"/g, '""')}"`;
-  return `'${s.replace(/'/g, "'\\''")}'`;
-}
-
 async function run() {
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.document.languageId !== "fairbear") {
@@ -197,13 +192,17 @@ async function run() {
     return;
   }
   if (doc.isDirty) await doc.save();
-  let terminal = vscode.window.terminals.find((t) => t.name === "Fairbear");
-  if (!terminal) terminal = vscode.window.createTerminal({ name: "Fairbear", cwd: path.dirname(doc.fileName) });
-  terminal.show(true);
+  // Start Fairbear itself as the terminal's process. No shell ever reads the file name,
+  // so names like  $(calc).farrin  or  a;rm -rf ~.farrin  are just names.
+  for (const t of vscode.window.terminals) if (t.name === "Fairbear") t.dispose();
   const [cmd, ...pre] = fairbearCommand();
-  const parts = [cmd, ...pre, "run", doc.fileName].map(quote);
-  // PowerShell needs `&` to run a quoted program name
-  terminal.sendText((isWindows ? "& " : "") + parts.join(" "));
+  const terminal = vscode.window.createTerminal({
+    name: "Fairbear",
+    cwd: path.dirname(doc.fileName),
+    shellPath: cmd,
+    shellArgs: [...pre, "run", doc.fileName],
+  });
+  terminal.show(true);
 }
 
 function activate(context) {

@@ -1,0 +1,21 @@
+# File names that can't be real files are problems, not crashes.
+let zero = ask "name:"
+print length of zero
+print file_exists(zero)
+try:
+    print read_file(zero)
+if it fails:
+    print the problem
+try:
+    write_file(zero, "x")
+if it fails:
+    print the problem
+print file_exists("")
+try:
+    print read_file("")
+if it fails:
+    print the problem
+try:
+    fail zero
+if it fails:
+    print length of the problem

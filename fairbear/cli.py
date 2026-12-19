@@ -35,8 +35,51 @@ def _enable_colors() -> bool:
     if os.environ.get("NO_COLOR") or not sys.stderr.isatty():
         return False
     if IS_WINDOWS:
-        os.system("")  # turns on ANSI colours in modern Windows terminals
+        try:   # turn on ANSI colours in modern Windows terminals (no shell needed)
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            handle = k32.GetStdHandle(-12)            # STD_ERROR_HANDLE
+            mode = ctypes.c_uint32()
+            if k32.GetConsoleMode(handle, ctypes.byref(mode)):
+                k32.SetConsoleMode(handle, mode.value | 0x0004)   # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        except Exception:
+            return False
     return True
+
+
+def on_big_stack(fn, *args):
+    """Run fn on a thread with a big stack, so very deeply nested programs are read
+    without crashing Python. Exceptions (including SystemExit) come back to the caller."""
+    import threading
+    box = {}
+
+    def target():
+        try:
+            box["result"] = fn(*args)
+        except BaseException as exc:      # noqa: B902 - handed back to the main thread
+            box["error"] = exc
+
+    old_limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(old_limit, 200000))
+    try:
+        old_size = threading.stack_size()
+        try:
+            threading.stack_size(512 * 1024 * 1024)
+        except (ValueError, RuntimeError):
+            pass
+        t = threading.Thread(target=target, daemon=True)   # Ctrl+C must be able to end it
+        t.start()
+        while t.is_alive():
+            t.join(0.2)                  # short waits keep the main thread responsive to Ctrl+C
+        try:
+            threading.stack_size(old_size)
+        except (ValueError, RuntimeError):
+            pass
+    finally:
+        sys.setrecursionlimit(old_limit)
+    if "error" in box:
+        raise box["error"]
+    return box.get("result")
 
 
 def paint(text: str, code: str, on: bool) -> str:
@@ -169,14 +212,28 @@ def compile_c(c_path: str, exe_path: str, sanitize: bool = False, quiet: bool = 
 
 
 def cache_dir() -> str:
+    """Where built programs are kept between runs. Only you may write there: the cache's
+    programs are run without rebuilding, so a folder others can change isn't trusted."""
     if IS_WINDOWS:
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
         d = os.path.join(base, "Fairbear", "cache")
     else:
         base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
         d = os.path.join(base, "fairbear")
-    os.makedirs(d, exist_ok=True)
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    if not IS_WINDOWS:
+        st = os.lstat(d)
+        import stat as stat_mod
+        if not stat_mod.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+            raise SystemExit(f"Fairbear won't use the cache folder {d}: it isn't a folder you own.")
+        if st.st_mode & 0o022:
+            os.chmod(d, 0o700)          # older Fairbear versions made it group-writable
     return d
+
+
+def private_tmp_name(final: str) -> str:
+    """A unique name next to `final`, so a finished file can be moved into place in one step."""
+    return f"{final}.{os.getpid()}.{os.urandom(4).hex()}.tmp"
 
 
 def build_native_cached(prog, path: str, sanitize: bool = False) -> Optional[str]:
@@ -191,7 +248,15 @@ def build_native_cached(prog, path: str, sanitize: bool = False) -> Optional[str
         c_path = os.path.join(d, key + ".c")
         with open(c_path, "w", encoding="utf-8") as fh:
             fh.write(c_src)
-        compile_c(c_path, exe, sanitize)
+        # build under a private name, then move it into place in one step, so two runs at
+        # once (or a build cut short) never leave a half-written program in the cache
+        tmp = private_tmp_name(exe) + (".exe" if IS_WINDOWS else "")
+        try:
+            compile_c(c_path, tmp, sanitize)
+            os.replace(tmp, exe)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
     return exe
 
 
@@ -355,7 +420,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             sys.stdout.reconfigure(encoding="utf-8")
             sys.stderr.reconfigure(encoding="utf-8")
-        except (ValueError, OSError):
+            # typed input: broken UTF-8 becomes U+FFFD (like the C runtime); lines end only at \n
+            sys.stdin.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+        except (ValueError, OSError, AttributeError):
             pass
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0].endswith(".farrin"):
@@ -401,7 +468,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not getattr(args, "fn", None):
         p.print_help()
         return 0
-    return args.fn(args) or 0
+    try:
+        return on_big_stack(args.fn, args) or 0
+    except KeyboardInterrupt:
+        sys.stdout.flush()
+        print("\n(Stopped.)", file=sys.stderr)
+        return 130
+    except RecursionError:
+        print("Problem: this program is nested too deeply for Fairbear to read "
+              "(brackets or blocks inside each other thousands of times).\n"
+              "Hint: Split it into smaller steps with variables or functions.", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

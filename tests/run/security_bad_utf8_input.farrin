@@ -1,0 +1,6 @@
+# Broken UTF-8 typed by the user becomes U+FFFD, the same in both backends.
+let a = ask "Type:"
+print length of a
+print a
+let b = ask "Again:"
+print b

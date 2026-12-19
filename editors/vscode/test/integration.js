@@ -85,6 +85,23 @@ exports.run = async function () {
   await vscode.commands.executeCommand("type", { text: "\n" });
   check("Enter after ':' indents the next line", () => assert.strictEqual(doc.lineAt(5).text, "    "));
 
+  // Security: a hostile file name must never reach a shell (the Run button used to type the
+  // path into the terminal). The program writes a marker file, proving it really ran.
+  const hostileName = process.platform === "win32" ? "$(New-Item PWNED).farrin" : "$(touch PWNED);x.farrin";
+  const hostile = path.join(dir, hostileName);
+  fs.writeFileSync(hostile, 'write_file("ran.txt", "yes")\nprint "hello from a strange name"\n');
+  const hdoc = await vscode.workspace.openTextDocument(hostile);
+  await vscode.window.showTextDocument(hdoc);
+  await vscode.commands.executeCommand("fairbear.run");
+  const ran = await waitFor(() => fs.existsSync(path.join(dir, "ran.txt")), "the program to run", 60000)
+    .then(() => true, () => false);
+  await sleep(1000);
+  check("Run works on a file with shell characters in its name", () => assert.ok(ran));
+  check("...and no shell command hidden in the name was executed", () =>
+    assert.ok(!fs.existsSync(path.join(dir, "PWNED")) && !fs.existsSync(path.join(process.cwd(), "PWNED"))));
+  await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+  await vscode.window.showTextDocument(doc);
+
   let failed = 0;
   for (const [name, fn] of results) {
     try {

@@ -53,7 +53,7 @@ def run(mode, src, stdin_text, extra=(), screenshot=None, input_script=None):
         env["FAIRBEAR_INPUT"] = input_script
     cmd = CLI + ["run", f"--{mode}", *extra, src] + list(ARGS.get(src, []))
     try:
-        res = subprocess.run(cmd, input=(stdin_text or "").encode("utf-8"), stdout=subprocess.PIPE,
+        res = subprocess.run(cmd, input=stdin_text or b"", stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, env=env, timeout=int(os.environ.get("FAIRBEAR_TEST_TIMEOUT", "120")))
     except subprocess.TimeoutExpired as e:
         partial = (e.stdout or b"").decode("utf-8", "replace")[-600:]
@@ -66,7 +66,10 @@ def run(mode, src, stdin_text, extra=(), screenshot=None, input_script=None):
 def check_run(name, modes, update=False):
     base = os.path.join(HERE, "run", name)
     src = base + ".farrin"
-    stdin_text = read(base + ".in")
+    stdin_text = None
+    if os.path.exists(base + ".in"):            # raw bytes: tests may feed broken UTF-8 on purpose
+        with open(base + ".in", "rb") as fh:
+            stdin_text = fh.read().replace(b"\r\n", b"\n") if not name.startswith("security_") else fh.read()
     want_err = (read(base + ".err") or "").strip()
     problems = []
     results = {}

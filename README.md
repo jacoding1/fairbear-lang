@@ -113,6 +113,8 @@ If Fairbear isn't installed with pip, set *Fairbear: Path* in Settings to your `
 ## Learn it
 
 - **[LANGUAGE.md](LANGUAGE.md)** is the whole language on one page, with examples.
+- **[ROADMAP.md](ROADMAP.md)** shows what's built and what's next.
+- **[SECURITY.md](SECURITY.md)** explains what Fairbear guarantees, how it's checked, and the latest security audit.
 - **[examples/](examples/)** has fourteen small programs: "Hello", a text adventure, a quiz split
   across two files, a catch-the-stars game, a paint program and a piano.
 
@@ -144,6 +146,11 @@ python tests/fuzz.py 200            # random programs: interpreter vs sanitized 
 
 Every native test run also counts live heap objects and fails on any leak. CI
 (`.github/workflows/ci.yml`) runs the suite on Windows, macOS and Linux.
+
+## Security
+
+Programs compiled by Fairbear can't corrupt memory, and the compiler never runs code it
+reads. Report security problems privately via the **Security** tab. See [SECURITY.md](SECURITY.md).
 
 ## History
 

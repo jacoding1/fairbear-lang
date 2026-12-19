@@ -211,8 +211,9 @@ static char *fb_format(const char *fmt, ...) {
     return p;
 }
 
-/* Report a problem (takes ownership of msg): caught by the innermost `try`, or ends the program. */
-static void fb_raise(int line, char *msg) {
+/* Report a problem (takes ownership of msg, len bytes): caught by the innermost `try`,
+ * or ends the program. */
+static void fb_raise_n(int line, char *msg, size_t len) {
     if (fb_try_top) {
         FbTry *t = fb_try_top;
         while (fb_nroots > t->roots) {
@@ -224,17 +225,19 @@ static void fb_raise(int line, char *msg) {
         fb_depth = t->depth;
         fb_try_top = t->prev;
         fb_release(fb_caught);
-        fb_caught = fb_text_n(msg, (int64_t)strlen(msg));
+        fb_caught = fb_text_n(msg, (int64_t)len);
         free(msg);
         longjmp(t->env, 1);
     }
     fb_oops(line);
-    fputs(msg, stderr);
+    fwrite(msg, 1, len, stderr);
     fputc('\n', stderr);
     fflush(stderr);
     free(msg);
     exit(1);
 }
+
+static void fb_raise(int line, char *msg) { fb_raise_n(line, msg, strlen(msg)); }
 
 static void fb_fail(int line, const char *fmt, ...) {
     va_list ap;
@@ -250,7 +253,7 @@ static void fb_fail_text(FbValue text, int line) {
     FbText *t = FB_TEXT(text);
     char *m = (char *)fb_xmalloc((size_t)t->len + 1);
     memcpy(m, t->data, (size_t)t->len + 1);
-    fb_raise(line, m);
+    fb_raise_n(line, m, (size_t)t->len);
 }
 
 static char *fb_quoted(FbValue v);
@@ -283,6 +286,43 @@ static FbValue fb_text_n(const char *s, int64_t len) {
     t->len = len;
     t->chars = fb_count_chars(t->data, len);
     return fb_obj(t);
+}
+
+
+/* Make text valid UTF-8, replacing each broken piece with U+FFFD exactly like
+ * Python's bytes.decode("utf-8", "replace") (Unicode "maximal subpart" rule).
+ * Used for typed input and command-line arguments, so every Text is valid UTF-8. */
+static char *fb_utf8_clean(const char *src, int64_t n, int64_t *out_len) {
+    const unsigned char *s = (const unsigned char *)src;
+    char *out = (char *)fb_xmalloc((size_t)n * 3 + 1);
+    int64_t i = 0, o = 0;
+    while (i < n) {
+        unsigned char c = s[i];
+        int need = 0, k;
+        unsigned char lo = 0x80, hi = 0xBF;
+        if (c < 0x80) { out[o++] = (char)c; i++; continue; }
+        if (c >= 0xC2 && c <= 0xDF) need = 1;
+        else if (c >= 0xE0 && c <= 0xEF) { need = 2; if (c == 0xE0) lo = 0xA0; if (c == 0xED) hi = 0x9F; }
+        else if (c >= 0xF0 && c <= 0xF4) { need = 3; if (c == 0xF0) lo = 0x90; if (c == 0xF4) hi = 0x8F; }
+        if (need == 0) { memcpy(out + o, "\xEF\xBF\xBD", 3); o += 3; i++; continue; }
+        for (k = 1; k <= need; k++) {
+            unsigned char lo_k = k == 1 ? lo : 0x80, hi_k = k == 1 ? hi : 0xBF;
+            if (i + k >= n || s[i + k] < lo_k || s[i + k] > hi_k) break;
+        }
+        if (k > need) { memcpy(out + o, s + i, (size_t)need + 1); o += need + 1; i += need + 1; }
+        else { memcpy(out + o, "\xEF\xBF\xBD", 3); o += 3; i += k; }   /* the broken start, as one U+FFFD */
+    }
+    out[o] = 0;
+    *out_len = o;
+    return out;
+}
+
+static FbValue fb_text_clean(const char *s, int64_t n) {
+    int64_t len;
+    char *c = fb_utf8_clean(s, n, &len);
+    FbValue t = fb_text_n(c, len);
+    free(c);
+    return t;
 }
 
 static FbValue fb_text_lit(const char *s, int64_t len) {
@@ -375,6 +415,7 @@ static void fb_fmt(FbBuf *b, FbValue v, int nested) {
             else if (c == '\\') fb_buf_put(b, "\\\\", 2);
             else if (c == '\n') fb_buf_put(b, "\\n", 2);
             else if (c == '\t') fb_buf_put(b, "\\t", 2);
+            else if (c == 0) fb_buf_put(b, "\\0", 2);
             else fb_buf_put(b, &c, 1);
         }
         fb_buf_put(b, "\"", 1);
@@ -1158,7 +1199,7 @@ static FbValue fb_ask(FbValue prompt, int kind, int line) {   /* 0 text, 1 numbe
         fb_show_prompt(prompt);
         s = fb_read_line(&len);
         if (!s) fb_fail(line, "There was no more input to read.");
-        if (kind == 0) { FbValue t = fb_text_n(s, len); free(s); return t; }
+        if (kind == 0) { FbValue t = fb_text_clean(s, len); free(s); return t; }
         if (kind == 1) {
             int64_t n;
             if (fb_parse_whole(s, len, &n)) { free(s); return fb_num(n); }
@@ -1353,7 +1394,7 @@ static void fb_set_args(int argc, char **argv) {
         }
     }
 #endif
-    for (i = 1; i < argc; i++) fb_list_push_owned(&fb_args_list, fb_text_n(argv[i], (int64_t)strlen(argv[i])));
+    for (i = 1; i < argc; i++) fb_list_push_owned(&fb_args_list, fb_text_clean(argv[i], (int64_t)strlen(argv[i])));
 }
 
 static FbValue fb_arguments(void) {

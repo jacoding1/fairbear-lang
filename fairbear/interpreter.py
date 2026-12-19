@@ -120,6 +120,8 @@ def quote_text(s: str) -> str:
             out.append("\\n")
         elif ch == "\t":
             out.append("\\t")
+        elif ch == "\x00":
+            out.append("\\0")
         else:
             out.append(ch)
     out.append('"')
@@ -280,6 +282,8 @@ class ProgramExit(Exception):
 def read_text_file(path: str):
     """The text of a file, or an error message. Mirrors fb_read_file() in the C runtime:
     UTF-8 only, a leading BOM is dropped, Windows line endings become plain new lines."""
+    if "\x00" in path:          # can't be part of a real file name (same as the C runtime)
+        return None, f"I couldn't find the file {quote_text(path)}."
     try:
         with open(path, "rb") as fh:
             data = fh.read()
@@ -316,7 +320,8 @@ def fake_now():
 class Interpreter:
     def __init__(self, prog: N.Program, out=None, inp=None, args=None):
         self.prog = prog
-        self.args = list(args or [])
+        # every Text is valid UTF-8: broken bytes in arguments become U+FFFD (like the C runtime)
+        self.args = [a.encode("utf-8", "surrogateescape").decode("utf-8", "replace") for a in (args or [])]
         self.started = time.perf_counter()
         self.out = out or sys.stdout
         self.inp = inp or sys.stdin
@@ -973,6 +978,8 @@ class Interpreter:
             return text if name == "read_file" else FbList(split_lines(text))
         if name in ("write_file", "append_to_file"):
             try:
+                if "\x00" in args[0]:
+                    raise OSError("zero byte in file name")
                 with open(args[0], "wb" if name == "write_file" else "ab") as fh:
                     fh.write(args[1].encode("utf-8", "surrogatepass"))
             except OSError:
@@ -1025,9 +1032,10 @@ def run_program(prog: N.Program, out=None, inp=None, args=None):
             threading.stack_size(512 * 1024 * 1024)
         except (ValueError, RuntimeError):
             pass
-        t = threading.Thread(target=target)
+        t = threading.Thread(target=target, daemon=True)
         t.start()
-        t.join()
+        while t.is_alive():
+            t.join(0.2)
         try:
             threading.stack_size(old_size)
         except (ValueError, RuntimeError):
