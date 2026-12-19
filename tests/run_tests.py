@@ -159,6 +159,8 @@ def find_compiler():
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # old Windows consoles
     ap = argparse.ArgumentParser()
     ap.add_argument("filter", nargs="?", default="")
     ap.add_argument("--asan", action="store_true")

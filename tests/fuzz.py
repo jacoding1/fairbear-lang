@@ -279,6 +279,8 @@ def one(seed, outdir, sanitize):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("count", nargs="?", type=int, default=200)
     ap.add_argument("--seed", type=int, default=1)

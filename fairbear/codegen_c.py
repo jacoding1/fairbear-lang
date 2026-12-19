@@ -32,10 +32,8 @@ def link_libs(c_src: str, target_windows: bool, target_mac: bool) -> List[str]:
         if window or sound:
             libs += ["-lwinmm"]
     elif not target_mac:
-        if window:
-            libs += ["-lX11"]
-        if sound:
-            libs += ["-ldl"]
+        if window or sound:
+            libs += ["-ldl"]      # X11 and ALSA are loaded at run time with dlopen
     return libs
 
 

@@ -22,12 +22,7 @@
 #elif defined(__APPLE__)
 /* no native window yet */
 #else
-#include <dlfcn.h>
-#if FB_USE_WINDOW
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <X11/keysym.h>
-#endif
+#include <dlfcn.h>   /* X11 and ALSA are loaded at run time: nothing extra is needed to build */
 #endif
 
 #define FB_CLAMP 100000
@@ -67,6 +62,11 @@ static struct {
 } fb_g;
 
 /* ------------------------------------------------------------- helpers */
+static int fb_is_headless(void) {
+    const char *hl = getenv("FAIRBEAR_HEADLESS");
+    return hl && !strcmp(hl, "1");
+}
+
 static void fb_normalize(const char *s, int64_t len, char *out, size_t cap) {
     size_t n = 0;
     int64_t i;
@@ -286,10 +286,16 @@ static int (*fb_snd_params)(void *, int, int, unsigned, unsigned, int, unsigned)
 static long (*fb_snd_avail)(void *);
 static long (*fb_snd_write)(void *, const void *, unsigned long);
 static int (*fb_snd_recover)(void *, int, int);
+static void fb_snd_quiet(const char *file, int line, const char *fn, int err, const char *fmt, ...) {
+    (void)file; (void)line; (void)fn; (void)err; (void)fmt;
+}
 static void fb_audio_open(void) {
     void *lib = dlopen("libasound.so.2", RTLD_NOW);
+    int (*set_handler)(void (*)(const char *, int, const char *, int, const char *, ...));
     fb_audio_state = -1;
     if (!lib) return;
+    *(void **)&set_handler = dlsym(lib, "snd_lib_error_set_handler");
+    if (set_handler) set_handler(fb_snd_quiet);
     *(void **)&fb_snd_open = dlsym(lib, "snd_pcm_open");
     *(void **)&fb_snd_params = dlsym(lib, "snd_pcm_set_params");
     *(void **)&fb_snd_avail = dlsym(lib, "snd_pcm_avail");
@@ -319,7 +325,7 @@ static int fb_audio_busy(void) { return 0; }
 
 static void fb_play(double freq, double seconds) {
     int i;
-    if (fb_g.headless) return;
+    if (fb_is_headless()) return;
     if (fb_audio_state == 0) fb_audio_open();
     if (fb_audio_state != 1) return;
     if (!(freq == freq) || !(seconds == seconds)) return;
@@ -655,7 +661,7 @@ static void fb_wait(double seconds, int line) {
     if (!(seconds == seconds) || seconds <= 0) return;
     if (seconds > 3600) seconds = 3600;
     fflush(stdout);
-    if (fb_g.headless) return;
+    if (fb_is_headless()) return;
     end = fb_ms() + (int64_t)(seconds * 1000);
     while (fb_ms() < end) {
         fb_audio_pump();
@@ -780,103 +786,182 @@ static void fb_poll(void) {}
 static void fb_present(void) {}
 static void fb_close_window(void) {}
 #elif FB_USE_WINDOW
-static Display *fb_dpy;
-static Window fb_win;
-static GC fb_gc;
-static XImage *fb_img;
-static Atom fb_wm_delete;
-static int fb_keysym_to_key(KeySym k) {
-    if (k >= XK_a && k <= XK_z) return (int)(k - XK_a);
-    if (k >= XK_A && k <= XK_Z) return (int)(k - XK_A);
-    if (k >= XK_0 && k <= XK_9) return 26 + (int)(k - XK_0);
+/* X11, loaded with dlopen. The few types and constants used are declared
+ * here (they are part of the stable X11 ABI), so no X11 headers are needed. */
+typedef unsigned long FbXID;
+typedef struct { int type; unsigned long serial; int send_event; void *display; FbXID window, root, subwindow;
+                 unsigned long time; int x, y, x_root, y_root; unsigned int state, keycode; int same_screen; } FbXKeyEvent;
+typedef struct { int type; unsigned long serial; int send_event; void *display; FbXID window, root, subwindow;
+                 unsigned long time; int x, y, x_root, y_root; unsigned int state, button; int same_screen; } FbXButtonEvent;
+typedef struct { int type; unsigned long serial; int send_event; void *display; FbXID window, root, subwindow;
+                 unsigned long time; int x, y, x_root, y_root; unsigned int state; char is_hint; int same_screen; } FbXMotionEvent;
+typedef struct { int type; unsigned long serial; int send_event; void *display; FbXID window;
+                 FbXID message_type; int format; union { char b[20]; short s[10]; long l[5]; } data; } FbXClientEvent;
+typedef union { int type; FbXKeyEvent xkey; FbXButtonEvent xbutton; FbXMotionEvent xmotion;
+                FbXClientEvent xclient; long pad[24]; } FbXEvent;
+typedef struct { long flags; int x, y, width, height, min_width, min_height, max_width, max_height;
+                 int width_inc, height_inc; struct { int x, y; } min_aspect, max_aspect;
+                 int base_width, base_height, win_gravity; } FbXSizeHints;
+enum { FBX_KeyPress = 2, FBX_KeyRelease = 3, FBX_ButtonPress = 4, FBX_ButtonRelease = 5, FBX_MotionNotify = 6,
+       FBX_FocusOut = 10, FBX_ClientMessage = 33 };
+#define FBX_EVENT_MASK ((1L << 0) | (1L << 1) | (1L << 2) | (1L << 3) | (1L << 6) | (1L << 15) | (1L << 21))
+
+static struct {
+    void *(*OpenDisplay)(const char *);
+    int (*DefaultScreen)(void *);
+    FbXID (*RootWindow)(void *, int);
+    unsigned long (*BlackPixel)(void *, int);
+    void *(*DefaultVisual)(void *, int);
+    int (*DefaultDepth)(void *, int);
+    FbXID (*CreateSimpleWindow)(void *, FbXID, int, int, unsigned, unsigned, unsigned, unsigned long, unsigned long);
+    int (*SelectInput)(void *, FbXID, long);
+    FbXSizeHints *(*AllocSizeHints)(void);
+    void (*SetWMNormalHints)(void *, FbXID, FbXSizeHints *);
+    int (*Free)(void *);
+    int (*StoreName)(void *, FbXID, const char *);
+    int (*ChangeProperty)(void *, FbXID, FbXID, FbXID, int, int, const unsigned char *, int);
+    FbXID (*InternAtom)(void *, const char *, int);
+    int (*SetWMProtocols)(void *, FbXID, FbXID *, int);
+    void *(*CreateGC)(void *, FbXID, unsigned long, void *);
+    int (*MapWindow)(void *, FbXID);
+    void *(*CreateImage)(void *, void *, unsigned, int, int, char *, unsigned, unsigned, int, int);
+    int (*Sync)(void *, int);
+    int (*Pending)(void *);
+    int (*NextEvent)(void *, FbXEvent *);
+    int (*EventsQueued)(void *, int);
+    int (*PeekEvent)(void *, FbXEvent *);
+    unsigned long (*LookupKeysym)(FbXKeyEvent *, int);
+    int (*PutImage)(void *, FbXID, void *, void *, int, int, int, int, unsigned, unsigned);
+    int (*Flush)(void *);
+    int (*FreeGC)(void *, void *);
+    int (*DestroyWindow)(void *, FbXID);
+    int (*CloseDisplay)(void *);
+} fbx;
+
+static void *fb_dpy;
+static FbXID fb_win;
+static void *fb_gc;
+static void *fb_img;
+static FbXID fb_wm_delete;
+
+static int fb_x11_load(void) {
+    void *lib = dlopen("libX11.so.6", RTLD_NOW);
+    if (!lib) lib = dlopen("libX11.so", RTLD_NOW);
+    if (!lib) return 0;
+#define FBX_SYM(field, name) if (!(*(void **)&fbx.field = dlsym(lib, name))) return 0
+    FBX_SYM(OpenDisplay, "XOpenDisplay"); FBX_SYM(DefaultScreen, "XDefaultScreen");
+    FBX_SYM(RootWindow, "XRootWindow"); FBX_SYM(BlackPixel, "XBlackPixel");
+    FBX_SYM(DefaultVisual, "XDefaultVisual"); FBX_SYM(DefaultDepth, "XDefaultDepth");
+    FBX_SYM(CreateSimpleWindow, "XCreateSimpleWindow"); FBX_SYM(SelectInput, "XSelectInput");
+    FBX_SYM(AllocSizeHints, "XAllocSizeHints"); FBX_SYM(SetWMNormalHints, "XSetWMNormalHints");
+    FBX_SYM(Free, "XFree"); FBX_SYM(StoreName, "XStoreName"); FBX_SYM(ChangeProperty, "XChangeProperty");
+    FBX_SYM(InternAtom, "XInternAtom"); FBX_SYM(SetWMProtocols, "XSetWMProtocols"); FBX_SYM(CreateGC, "XCreateGC");
+    FBX_SYM(MapWindow, "XMapWindow"); FBX_SYM(CreateImage, "XCreateImage"); FBX_SYM(Sync, "XSync");
+    FBX_SYM(Pending, "XPending"); FBX_SYM(NextEvent, "XNextEvent"); FBX_SYM(EventsQueued, "XEventsQueued");
+    FBX_SYM(PeekEvent, "XPeekEvent"); FBX_SYM(LookupKeysym, "XLookupKeysym"); FBX_SYM(PutImage, "XPutImage");
+    FBX_SYM(Flush, "XFlush"); FBX_SYM(FreeGC, "XFreeGC"); FBX_SYM(DestroyWindow, "XDestroyWindow");
+    FBX_SYM(CloseDisplay, "XCloseDisplay");
+#undef FBX_SYM
+    return 1;
+}
+
+static int fb_keysym_to_key(unsigned long k) {
+    if (k >= 0x61 && k <= 0x7a) return (int)(k - 0x61);          /* a-z */
+    if (k >= 0x41 && k <= 0x5a) return (int)(k - 0x41);          /* A-Z */
+    if (k >= 0x30 && k <= 0x39) return 26 + (int)(k - 0x30);     /* 0-9 */
     switch (k) {
-    case XK_Left: return 36; case XK_Right: return 37; case XK_Up: return 38; case XK_Down: return 39;
-    case XK_space: return 40; case XK_Return: case XK_KP_Enter: return 41; case XK_Escape: return 42;
-    case XK_Shift_L: case XK_Shift_R: return 43;
+    case 0xff51: return 36; case 0xff53: return 37; case 0xff52: return 38; case 0xff54: return 39;
+    case 0x20: return 40; case 0xff0d: case 0xff8d: return 41; case 0xff1b: return 42;
+    case 0xffe1: case 0xffe2: return 43;
     }
     return -1;
 }
+
 static void fb_open_window(int line) {
     int screen;
-    XSizeHints *hints;
-    fb_dpy = XOpenDisplay(NULL);
+    FbXSizeHints *hints;
+    if (!fb_x11_load())
+        fb_fail(line, "Fairbear couldn't open a window: the X11 library (libX11) isn't installed on this computer.");
+    fb_dpy = fbx.OpenDisplay(NULL);
     if (!fb_dpy) fb_fail(line, "Fairbear couldn't open a window: no screen was found (is this a desktop session?).");
-    screen = DefaultScreen(fb_dpy);
-    fb_win = XCreateSimpleWindow(fb_dpy, RootWindow(fb_dpy, screen), 0, 0, (unsigned)fb_g.w, (unsigned)fb_g.h, 0,
-                                 BlackPixel(fb_dpy, screen), BlackPixel(fb_dpy, screen));
-    XSelectInput(fb_dpy, fb_win, ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask |
-                                 ButtonReleaseMask | PointerMotionMask | FocusChangeMask);
-    hints = XAllocSizeHints();
+    screen = fbx.DefaultScreen(fb_dpy);
+    fb_win = fbx.CreateSimpleWindow(fb_dpy, fbx.RootWindow(fb_dpy, screen), 0, 0, (unsigned)fb_g.w, (unsigned)fb_g.h,
+                                    0, fbx.BlackPixel(fb_dpy, screen), fbx.BlackPixel(fb_dpy, screen));
+    fbx.SelectInput(fb_dpy, fb_win, FBX_EVENT_MASK);
+    hints = fbx.AllocSizeHints();
     if (hints) {
-        hints->flags = PMinSize | PMaxSize;
+        hints->flags = (1L << 4) | (1L << 5);                    /* PMinSize | PMaxSize: fixed size */
         hints->min_width = hints->max_width = fb_g.w;
         hints->min_height = hints->max_height = fb_g.h;
-        XSetWMNormalHints(fb_dpy, fb_win, hints);
-        XFree(hints);
+        fbx.SetWMNormalHints(fb_dpy, fb_win, hints);
+        fbx.Free(hints);
     }
-    XStoreName(fb_dpy, fb_win, fb_g.title);
-    XChangeProperty(fb_dpy, fb_win, XInternAtom(fb_dpy, "_NET_WM_NAME", False), XInternAtom(fb_dpy, "UTF8_STRING", False),
-                    8, PropModeReplace, (const unsigned char *)fb_g.title, (int)strlen(fb_g.title));
-    fb_wm_delete = XInternAtom(fb_dpy, "WM_DELETE_WINDOW", False);
-    XSetWMProtocols(fb_dpy, fb_win, &fb_wm_delete, 1);
-    fb_gc = XCreateGC(fb_dpy, fb_win, 0, NULL);
-    XMapWindow(fb_dpy, fb_win);
-    fb_img = XCreateImage(fb_dpy, DefaultVisual(fb_dpy, screen), (unsigned)DefaultDepth(fb_dpy, screen), ZPixmap, 0,
-                          (char *)fb_g.buf, (unsigned)fb_g.w, (unsigned)fb_g.h, 32, 0);
-    XSync(fb_dpy, False);
+    fbx.StoreName(fb_dpy, fb_win, fb_g.title);
+    fbx.ChangeProperty(fb_dpy, fb_win, fbx.InternAtom(fb_dpy, "_NET_WM_NAME", 0), fbx.InternAtom(fb_dpy, "UTF8_STRING", 0),
+                       8, 0, (const unsigned char *)fb_g.title, (int)strlen(fb_g.title));
+    fb_wm_delete = fbx.InternAtom(fb_dpy, "WM_DELETE_WINDOW", 0);
+    fbx.SetWMProtocols(fb_dpy, fb_win, &fb_wm_delete, 1);
+    fb_gc = fbx.CreateGC(fb_dpy, fb_win, 0, NULL);
+    fbx.MapWindow(fb_dpy, fb_win);
+    fb_img = fbx.CreateImage(fb_dpy, fbx.DefaultVisual(fb_dpy, screen), (unsigned)fbx.DefaultDepth(fb_dpy, screen),
+                             2 /* ZPixmap */, 0, (char *)fb_g.buf, (unsigned)fb_g.w, (unsigned)fb_g.h, 32, 0);
+    if (!fb_img) fb_fail(line, "Fairbear couldn't open a window on this screen.");
+    fbx.Sync(fb_dpy, 0);
     fb_g.shown = 1;
 }
+
 static void fb_poll(void) {
-    while (XPending(fb_dpy)) {
-        XEvent ev;
-        XNextEvent(fb_dpy, &ev);
+    while (fbx.Pending(fb_dpy)) {
+        FbXEvent ev;
+        fbx.NextEvent(fb_dpy, &ev);
         switch (ev.type) {
-        case ClientMessage:
-            if ((Atom)ev.xclient.data.l[0] == fb_wm_delete) fb_end_program();
+        case FBX_ClientMessage:
+            if ((FbXID)ev.xclient.data.l[0] == fb_wm_delete) fb_end_program();
             break;
-        case KeyPress:
-        case KeyRelease: {
+        case FBX_KeyPress:
+        case FBX_KeyRelease: {
             int k;
-            if (ev.type == KeyRelease && XEventsQueued(fb_dpy, QueuedAfterReading)) {
-                XEvent nx;
-                XPeekEvent(fb_dpy, &nx);
-                if (nx.type == KeyPress && nx.xkey.time == ev.xkey.time && nx.xkey.keycode == ev.xkey.keycode) {
-                    XNextEvent(fb_dpy, &nx);       /* key auto-repeat: the key never went up */
+            if (ev.type == FBX_KeyRelease && fbx.EventsQueued(fb_dpy, 1 /* QueuedAfterReading */)) {
+                FbXEvent nx;
+                fbx.PeekEvent(fb_dpy, &nx);
+                if (nx.type == FBX_KeyPress && nx.xkey.time == ev.xkey.time && nx.xkey.keycode == ev.xkey.keycode) {
+                    fbx.NextEvent(fb_dpy, &nx);      /* key auto-repeat: the key never went up */
                     break;
                 }
             }
-            k = fb_keysym_to_key(XLookupKeysym(&ev.xkey, 0));
-            if (k >= 0) fb_g.keys[k] = ev.type == KeyPress;
+            k = fb_keysym_to_key(fbx.LookupKeysym(&ev.xkey, 0));
+            if (k >= 0) fb_g.keys[k] = ev.type == FBX_KeyPress;
             break;
         }
-        case ButtonPress:
-        case ButtonRelease:
-            if (ev.xbutton.button == Button1) fb_g.mdown = ev.type == ButtonPress;
+        case FBX_ButtonPress:
+        case FBX_ButtonRelease:
+            if (ev.xbutton.button == 1) fb_g.mdown = ev.type == FBX_ButtonPress;
             fb_g.mx = ev.xbutton.x;
             fb_g.my = ev.xbutton.y;
             break;
-        case MotionNotify:
+        case FBX_MotionNotify:
             fb_g.mx = ev.xmotion.x;
             fb_g.my = ev.xmotion.y;
             break;
-        case FocusOut:
+        case FBX_FocusOut:
             memset(fb_g.keys, 0, sizeof fb_g.keys);
             fb_g.mdown = 0;
             break;
         }
     }
 }
+
 static void fb_present(void) {
-    XPutImage(fb_dpy, fb_win, fb_gc, fb_img, 0, 0, 0, 0, (unsigned)fb_g.w, (unsigned)fb_g.h);
-    XFlush(fb_dpy);
+    fbx.PutImage(fb_dpy, fb_win, fb_gc, fb_img, 0, 0, 0, 0, (unsigned)fb_g.w, (unsigned)fb_g.h);
+    fbx.Flush(fb_dpy);
 }
+
 static void fb_close_window(void) {
     if (!fb_dpy) return;
-    fb_img->data = NULL;              /* the pixels belong to fb_g.buf */
-    XDestroyImage(fb_img);
-    XFreeGC(fb_dpy, fb_gc);
-    XDestroyWindow(fb_dpy, fb_win);
-    XCloseDisplay(fb_dpy);
+    /* the image's pixels belong to fb_g.buf, so the image itself is left for the exit */
+    fbx.FreeGC(fb_dpy, fb_gc);
+    fbx.DestroyWindow(fb_dpy, fb_win);
+    fbx.CloseDisplay(fb_dpy);
     fb_dpy = NULL;
 }
 #else
