@@ -1,0 +1,3 @@
+let xs = []
+add 1 to xs
+add "two" to xs

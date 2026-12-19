@@ -15,7 +15,7 @@ from typing import Dict, List, Optional, Tuple
 from . import nodes as N
 from .diagnostics import FairbearError, FairbearErrors, did_you_mean
 from .types import (BOOLEAN, DECIMAL, NOTHING, NUMBER, PRIMS, TEXT, UNKNOWN, EnumType,
-                    ListType, StructType, Type, same)
+                    Hole, ListType, StructType, Type, deref, same, settle, unresolved)
 
 BUILTINS = {
     "round": "round(x) rounds a Decimal to the nearest whole Number",
@@ -98,6 +98,7 @@ class Checker:
         self.loop_depth = 0
         self.func_name = ""
         self.uses_gfx = self.uses_window = self.uses_sound = False
+        self.holes: List[Hole] = []        # types still to be worked out, like the items of `[]`
 
     # --------------------------------------------------------- reporting
     def err(self, node, msg: str, hint: str = None, code: str = "FB200", length: int = 1):
@@ -179,8 +180,14 @@ class Checker:
         if not prog.main and not self.errors:
             self.err(prog, "This program doesn't do anything yet.",
                      "Try adding a line like:  print \"Hello!\"")
+        for h in self.holes:
+            if unresolved(h) is h and not self.errors:
+                self.err(h.node, "I can't tell what kind of things this empty list will hold.",
+                         "Add something to it later on, or say the type, like:  "
+                         "let names be a list of Text = []", "FB203")
         if self.errors:
             raise FairbearErrors(self.errors)
+        settle_tree(prog)
         prog.struct_types = list(self.structs.values())
         prog.enum_types = list(self.enums.values())
         prog.func_sigs = self.funcs
@@ -331,9 +338,9 @@ class Checker:
             vt = self.check_expr(s.value)
             if vt is NOTHING:
                 self.err(s.value, f"This doesn't give back a value, so it can't be stored in '{s.name}'.")
-                vt = NUMBER
+                vt = UNKNOWN
             if vt is None:
-                vt = NUMBER
+                vt = UNKNOWN          # already reported: don't cause more errors later
             ty = vt
         s.ty = ty
         self.declare(s, s.name, ty)
@@ -367,6 +374,8 @@ class Checker:
         """Type of something that can be changed (variable, field, list item)."""
         if isinstance(t, N.Name):
             ty = self.lookup(t.name)
+            if ty is UNKNOWN:
+                return None
             if ty is None:
                 if t.name in self.variants or t.name in self.funcs:
                     self.err(t, f"'{t.name}' isn't a variable, so it can't be changed.")
@@ -658,7 +667,8 @@ class Checker:
 
     # ---------------------------------------------------------- coercions
     def coerce(self, e: N.Expr, target: Type, what: str) -> N.Expr:
-        t = e.ty
+        t = deref(e.ty)
+        target = deref(target)
         if t is None or target is None or t is UNKNOWN or target is UNKNOWN:
             return e
         if same(t, target):
@@ -699,6 +709,8 @@ class Checker:
     def check_expr(self, e: N.Expr, expected: Type = None) -> Optional[Type]:
         m = getattr(self, "expr_" + type(e).__name__)
         t = m(e, expected)
+        if t is UNKNOWN:
+            t = None      # something already reported; callers stay quiet about None
         e.ty = t
         return t
 
@@ -728,10 +740,10 @@ class Checker:
         if not e.items:
             if isinstance(exp, ListType):
                 return exp
-            self.err(e, "I can't tell what kind of things this empty list will hold.",
-                     "Say the type, like:  let names be a list of Text = []", "FB203")
-            return None
-        elem_exp = exp.elem if isinstance(exp, ListType) else None
+            hole = Hole(e)             # worked out later from how the list is used
+            self.holes.append(hole)
+            return ListType(hole)
+        elem_exp = exp.elem if isinstance(exp, ListType) and not isinstance(exp.elem, Hole) else None
         types = [self.check_expr(it, elem_exp) for it in e.items]
         if any(t is None for t in types):
             return None
@@ -1192,6 +1204,32 @@ class Checker:
                 bad(1, "Text")
             return TEXT
         raise AssertionError(name)
+
+
+def settle_tree(root) -> None:
+    """Replace every not-yet-known type in the checked tree with what it turned out to be."""
+    seen = set()
+    stack = [root]
+    while stack:
+        obj = stack.pop()
+        if id(obj) in seen:
+            continue
+        seen.add(id(obj))
+        if isinstance(obj, list):
+            for i, v in enumerate(obj):
+                if isinstance(v, Type):
+                    obj[i] = settle(v)
+                elif isinstance(v, (list, tuple, N.Node)):
+                    stack.append(v)
+            continue
+        if isinstance(obj, tuple):
+            stack.extend(v for v in obj if isinstance(v, (list, tuple, N.Node)))
+            continue
+        for k, v in vars(obj).items():
+            if isinstance(v, Type):
+                setattr(obj, k, settle(v))
+            elif isinstance(v, (list, tuple, N.Node)):
+                stack.append(v)
 
 
 def check(prog: N.Program) -> N.Program:

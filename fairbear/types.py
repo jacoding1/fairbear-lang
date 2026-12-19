@@ -38,20 +38,45 @@ PRIMS = {t.name: t for t in (NUMBER, DECIMAL, TEXT, BOOLEAN)}
 UNKNOWN = Prim("?")   # a type we couldn't work out (already reported); fits anywhere
 
 
-class ListType(Type):
-    _cache: Dict[int, "ListType"] = {}
+class Hole(Type):
+    """A type not known yet, like the items of `let names = []`.
 
+    It is filled in by the first thing that needs a particular type (`add "Ann" to names`),
+    the way Rust infers types. `node` is where it came from, for the error if it never is.
+    """
+    name = "?"
+
+    def __init__(self, node=None):
+        self.node = node
+        self.found: Optional[Type] = None
+
+    def show(self) -> str:
+        t = deref(self)
+        return "?" if t is self else t.show()
+
+
+def deref(t: Optional[Type]) -> Optional[Type]:
+    while isinstance(t, Hole) and t.found is not None:
+        t = t.found
+    return t
+
+
+class ListType(Type):
     def __init__(self, elem: Type):
-        self.elem = elem
+        self._elem = elem
+
+    @property
+    def elem(self) -> Type:
+        return deref(self._elem)
 
     def show(self) -> str:
         return f"list of {self.elem.show()}"
 
     def __eq__(self, other):
-        return isinstance(other, ListType) and other.elem == self.elem
+        return isinstance(other, ListType) and same(other.elem, self.elem)
 
     def __hash__(self):
-        return hash(("list", hash(self.elem)))
+        return hash("list")
 
 
 class StructType(Type):
@@ -77,4 +102,45 @@ class EnumType(Type):
 
 
 def same(a: Optional[Type], b: Optional[Type]) -> bool:
-    return a is not None and b is not None and (a is b or a == b)
+    """Are these the same type? A not-yet-known type (Hole) becomes the other one."""
+    a, b = deref(a), deref(b)
+    if a is None or b is None:
+        return False
+    if a is b:
+        return True
+    if isinstance(a, Hole):
+        if not occurs(a, b):
+            a.found = b
+            return True
+        return False
+    if isinstance(b, Hole):
+        return same(b, a)
+    if isinstance(a, ListType) and isinstance(b, ListType):
+        return same(a.elem, b.elem)
+    return False
+
+
+def occurs(h: Hole, t: Type) -> bool:
+    t = deref(t)
+    if t is h:
+        return True
+    return isinstance(t, ListType) and occurs(h, t.elem)
+
+
+def unresolved(t: Optional[Type]) -> Optional[Hole]:
+    """The first still-unknown part of a type, if any."""
+    t = deref(t)
+    if isinstance(t, Hole):
+        return t
+    if isinstance(t, ListType):
+        return unresolved(t.elem)
+    return None
+
+
+def settle(t):
+    """The final type, with every Hole replaced by what it turned out to be."""
+    t = deref(t)
+    if isinstance(t, ListType):
+        e = settle(t.elem)
+        return t if e is t._elem else ListType(e)
+    return t

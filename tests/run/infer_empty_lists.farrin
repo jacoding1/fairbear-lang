@@ -1,0 +1,42 @@
+# Empty lists work out their type from how they are used, like in Rust.
+let names = []
+add "Ann" to names
+add "Bo" to names
+print names
+
+let prices = []
+set prices to [1.5, 2]
+print prices
+
+function total(xs as list of Number) -> Number:
+    let t = 0
+    for each x in xs:
+        increase t by x
+    return t
+
+let nums = []
+print total(nums)
+add 4 to nums
+print total(nums)
+
+let grid = []
+let row = []
+add 7 to row
+add row to grid
+print grid[1][1]
+
+let joined = [] + ["x"]
+print joined
+
+structure Bag:
+    things as list of Text
+
+let bag = Bag([])
+add "pen" to bag.things
+print bag
+
+function nothing_yet() -> list of Text:
+    let r = []
+    return r
+
+print length of nothing_yet()

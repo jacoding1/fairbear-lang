@@ -32,7 +32,14 @@ You can say the type if you like. Fairbear usually works it out by itself:
 
 ```fairbear
 let lives be a Number = 3
-let empty_names be a list of Text = []   # empty lists need a type
+let empty_names be a list of Text = []
+```
+
+An empty list works out its type from how you use it later:
+
+```fairbear
+let names = []
+add "Ann" to names       # now Fairbear knows: names is a list of Text
 ```
 
 ## 3. Kinds of values (types)
