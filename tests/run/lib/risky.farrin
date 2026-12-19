@@ -1,0 +1,3 @@
+function share(total as Number, people as Number) -> Decimal:
+    let each_gets = total / people
+    return each_gets

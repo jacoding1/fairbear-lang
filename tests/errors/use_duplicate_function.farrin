@@ -1,0 +1,6 @@
+use "lib/dupe"
+
+function greet():
+    print "hello"
+
+greet()

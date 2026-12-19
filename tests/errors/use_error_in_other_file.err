@@ -1,0 +1,3 @@
+Problem in lib/broken.farrin, line 2:
+
+   2 |     return n / 2

@@ -19,7 +19,7 @@ KEYWORDS = {
     "repeat", "function", "program", "return", "print", "structure", "enum",
     "match", "when", "otherwise", "and", "or", "not", "is", "true", "false",
     "plus", "minus", "times", "divided", "by", "mod", "stop", "skip", "of",
-    "as", "from",
+    "as", "from", "ask", "use",
 }
 
 OPERATORS = ["->", "<=", ">=", "==", "!=", "(", ")", "[", "]", ",", ".", ":",
@@ -296,8 +296,8 @@ class Lexer:
         return sub.tokenize()
 
 
-def tokenize(src: str) -> List[Token]:
+def tokenize(src: str, file_index: int = 0) -> List[Token]:
     if src.startswith("\ufeff"):
         src = src[1:]
     src = src.replace("\r\n", "\n").replace("\r", "\n")
-    return Lexer(src).tokenize()
+    return Lexer(src, line=1 + (file_index << 20)).tokenize()

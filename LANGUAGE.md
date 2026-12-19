@@ -83,7 +83,10 @@ Escapes: `\n` new line, `\t` tab, `\"` quote, `\\` backslash.
 let name = ask "What is your name?"
 let age = ask number "How old are you?"        # keeps asking until it gets a whole number
 let height = ask decimal "How tall are you?"
+let pet = ask "What is {name}'s pet called?"    # build a prompt with { }
 ```
+
+The prompt can be any Text value, like `ask question.text`.
 
 ## 7. Making decisions
 
@@ -281,7 +284,35 @@ numbers every run, which is useful for tests.
 print "hi"   # notes can go at the end of a line too
 ```
 
-## 15. Program layout
+## 15. Splitting a program into files
+
+Put functions, structures and enums in their own file, then `use` that file
+at the top of your program:
+
+```text
+# toolbox/quiz.farrin
+structure Question:
+    text as Text
+    answer as Text
+
+function grade(score as Number, total as Number) -> Text:
+    ...
+```
+
+```text
+# main.farrin
+use "toolbox/quiz"            # ".farrin" is optional
+
+let q = Question("What does a cow say?", "moo")
+```
+
+- The path is relative to the file that says `use`.
+- A used file holds only definitions (no loose instructions) and can `use`
+  other files. Each file is loaded once, even if files use each other.
+- Errors point to the right file, e.g. `Oops! toolbox/quiz.farrin, line 9: ...`
+- See `examples/11_animal_quiz.farrin`.
+
+## 16. Program layout
 
 Write instructions at the top level, like every example above. For
 compatibility with older Fairbear code, you can also put them inside a
@@ -293,4 +324,4 @@ level, before or after the code that uses them.
 These can't be used as names:
 `let set be to if else while for each in repeat function program return print
 structure enum match when otherwise and or not is true false plus minus times
-divided by mod stop skip of as from`
+divided by mod stop skip of as from ask use`

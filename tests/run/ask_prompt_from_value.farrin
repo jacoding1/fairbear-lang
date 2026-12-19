@@ -1,0 +1,11 @@
+structure Q:
+    text as Text
+
+let q = Q("Name?")
+let prompts = ["First?", "Second?"]
+let a = ask q.text
+let b = ask prompts[2]
+let who = "Ann"
+let c = ask number "Age of {who}?"
+let d = ask
+print "{a} {b} {c} {d}"

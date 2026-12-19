@@ -1,0 +1,20 @@
+# A toolbox file: only definitions.
+use "helpers"
+
+structure Point:
+    x as Decimal
+    y as Decimal
+
+enum Shape:
+    Circle(Point, Decimal)
+    Square(Point, Decimal)
+
+function distance(a as Point, b as Point) -> Decimal:
+    return sqrt(square(a.x - b.x) + square(a.y - b.y))
+
+function area(s as Shape) -> Decimal:
+    match s:
+        when Circle(center, r):
+            return 3.14159 * square(r)
+        when Square(corner, side):
+            return square(side)

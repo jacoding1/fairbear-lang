@@ -36,8 +36,10 @@ there's a choice, Fairbear takes the one a beginner would guess.
 - 📋 `fairbear fmt`: one true formatter
 - 📋 `fairbear langserver`: editor support (errors as you type, hover for types)
 
+## 6. Programs grow up
+- ✅ Modules: `use "shapes.farrin"` splits programs across files, and errors name the file.
+
 ## Planned (not built yet)
-- 📋 Modules: `use "shapes.farrin"` to split programs across files.
 - 📋 Effects as documentation: functions marked `pure` / `reads` / `changes`.
 - 📋 Feature libraries: words like `draw` or `route` only exist after
   `use feature ...`, keeping the core small.

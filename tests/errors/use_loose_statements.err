@@ -1,0 +1,5 @@
+Problem in lib/loose.farrin, line 4:
+
+   4 | print "I should not be here"
+       ^
+A file that is used by another file can only contain functions, structures and enums.

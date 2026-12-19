@@ -66,14 +66,23 @@ typedef struct FbRecord { FbObj h; const FbType *type; int tag; int64_t n; FbVal
 #define FB_REC(v) ((FbRecord *)(v).u.o)
 
 static int64_t fb_live_objects = 0;
+static const char *const *fb_file_names = NULL;   /* set by the program: file number -> name */
+static int fb_file_count = 0;
 static int fb_depth = 0;
 static uint64_t fb_rng_state = 0;
 
 /* ------------------------------------------------------------ errors --- */
+/* `line` also carries the file number (file << 20 | line), like the interpreter */
+static void fb_oops(int line) {
+    int file = line >> 20, real = line & ((1 << 20) - 1);
+    fflush(stdout);
+    if (file > 0 && file < fb_file_count) fprintf(stderr, "Oops! %s, line %d: ", fb_file_names[file], real);
+    else fprintf(stderr, "Oops! Line %d: ", real);
+}
+
 static void fb_fail(int line, const char *fmt, ...) {
     va_list ap;
-    fflush(stdout);
-    fprintf(stderr, "Oops! Line %d: ", line);
+    fb_oops(line);
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);
@@ -810,8 +819,8 @@ static int64_t fb_to_number(FbValue v, int line) {
     int64_t r;
     if (!fb_parse_whole(FB_TEXT(v)->data, FB_TEXT(v)->len, &r)) {
         char *q = fb_quoted(v);
-        fflush(stdout);
-        fprintf(stderr, "Oops! Line %d: I can't turn %s into a whole Number.\n", line, q);
+        fb_oops(line);
+        fprintf(stderr, "I can't turn %s into a whole Number.\n", q);
         free(q);
         exit(1);
     }
@@ -822,8 +831,8 @@ static double fb_to_decimal(FbValue v, int line) {
     double r;
     if (!fb_parse_decimal(FB_TEXT(v)->data, FB_TEXT(v)->len, &r)) {
         char *q = fb_quoted(v);
-        fflush(stdout);
-        fprintf(stderr, "Oops! Line %d: I can't turn %s into a Decimal.\n", line, q);
+        fb_oops(line);
+        fprintf(stderr, "I can't turn %s into a Decimal.\n", q);
         free(q);
         exit(1);
     }

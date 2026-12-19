@@ -1,0 +1,3 @@
+use "lib/geomtry"
+
+print 1

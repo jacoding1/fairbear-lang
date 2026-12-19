@@ -270,8 +270,14 @@ class EnumDef(Node):
 
 
 @dataclass
+class Use(Node):
+    path: str
+
+
+@dataclass
 class Program(Node):
     functions: List[FuncDef]
     structs: List[StructDef]
     enums: List[EnumDef]
     main: List[Stmt]
+    uses: List[Use] = field(default_factory=list)

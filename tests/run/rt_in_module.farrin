@@ -1,0 +1,4 @@
+use "lib/risky.farrin"
+
+print share(10, 4)
+print share(10, 0)

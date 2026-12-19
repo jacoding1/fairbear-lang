@@ -1,0 +1,17 @@
+# Using code from another file.
+# The quiz tools live in toolbox/quiz.farrin.
+
+use "toolbox/quiz"
+
+let questions = [
+    Question("What animal says moo?", "cow"),
+    Question("What is a baby bear called?", "cub"),
+    Question("Which animal is the fastest on land?", "cheetah"),
+]
+
+let score = 0
+for each q in questions:
+    if ask_question(q):
+        increase score by 1
+
+print "You got {score} out of {length of questions}. {grade(score, length of questions)}"

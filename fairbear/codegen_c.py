@@ -756,6 +756,8 @@ class CGen:
                 " * Standalone C11: compile with  cc -std=c11 -O2 this.c -lm -pthread */",
                 "", runtime, "", "/* ---------------- program ---------------- */"]
         head.extend(self.type_infos())
+        names = getattr(self.prog, "file_names", None) or [source_name]
+        head.append("static const char *const FB_FILES[] = {" + ", ".join(c_string(n) for n in names) + "};")
         for text, name in self.literals.items():
             head.append(f"static FbValue {name};")
         head.append("static void fb_init_literals(void) {")
@@ -767,6 +769,8 @@ class CGen:
             head.append(f"    free({name}.u.o);")
         head.append("}")
         tail = ["int main(void) {",
+                "    fb_file_names = FB_FILES;",
+                f"    fb_file_count = {len(getattr(self.prog, 'file_names', None) or [source_name])};",
                 "    fb_init();",
                 "    fb_init_literals();",
                 "    fb_run_program();",

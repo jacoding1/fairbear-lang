@@ -34,6 +34,9 @@ FOREIGN_WORDS = {
     "go": "`go to` was removed. Use `while`, `repeat` or `for` loops instead.",
     "goto": "`go to` was removed. Use `while`, `repeat` or `for` loops instead.",
     "input": "To read what the user types, use `ask`, like:  let name = ask \"Your name?\"",
+    "import": "To use code from another file, write at the top:  use \"other_file.farrin\"",
+    "include": "To use code from another file, write at the top:  use \"other_file.farrin\"",
+    "require": "To use code from another file, write at the top:  use \"other_file.farrin\"",
 }
 
 
@@ -125,7 +128,7 @@ class Parser:
 
     # ------------------------------------------------------------ program
     def parse_program(self) -> N.Program:
-        funcs, structs, enums, main = [], [], [], []
+        funcs, structs, enums, main, uses = [], [], [], [], []
         program_tok = None
         loose: List[N.Stmt] = []
         while self.tok.kind != "EOF":
@@ -136,7 +139,14 @@ class Parser:
             if t.kind == "INDENT":
                 self.error("This line is indented, but it isn't inside a block.",
                            "Move it all the way to the left, or put it under a line ending with ':'.")
-            if t.is_word("function"):
+            if t.is_word("use") and self.peek().kind == "STR":
+                self.next()
+                p = self.next()
+                if len(p.value) != 1 or not isinstance(p.value[0], str):
+                    self.error("The file name after `use` can't contain {braces}.", tok=p)
+                uses.append(N.Use(t.line, t.col, p.value[0]))
+                self.end_of_line()
+            elif t.is_word("function"):
                 funcs.append(self.function())
             elif t.is_word("structure"):
                 structs.append(self.structure())
@@ -157,7 +167,8 @@ class Parser:
                 "and write everything at the top level.")
         if not program_tok:
             main = loose
-        return N.Program(1, 1, funcs, structs, enums, main)
+        return N.Program(self.toks[0].line - self.toks[0].line % (1 << 20) + 1 if self.toks else 1,
+                         1, funcs, structs, enums, main, uses)
 
     def type_ref(self) -> N.TypeRef:
         t = self.tok
@@ -278,6 +289,8 @@ class Parser:
             nxt = self.peek()
             if w in FOREIGN_WORDS and not nxt.is_op("(", "=", ".", "["):
                 self.error(f"Fairbear doesn't use '{w}'.", FOREIGN_WORDS[w])
+            if w == "use" and nxt.kind == "STR":
+                self.error("`use` lines go at the very left edge of the file, not inside a block.")
             if w == "let":
                 return self.let_stmt()
             if w == "set":
@@ -791,14 +804,15 @@ class Parser:
                 self.next()
                 self.next()
                 return N.Length(t.line, t.col, self.postfix())
-            if w == "ask" and (self.peek().kind == "STR" or self.peek().is_word("number", "decimal")
-                               or self.peek().kind in ("NEWLINE", "EOF")):
+            if w == "ask":
                 self.next()
                 kind = "text"
-                if self.tok.is_word("number", "decimal") and self.peek().kind != "OP":
+                if self.tok.is_word("number", "decimal") and not self.peek().is_op(".", "[", "("):
                     kind = self.next().value
                 prompt = None
-                if self.tok.kind not in ("NEWLINE", "EOF", "DEDENT") and not self.tok.is_op(")", ","):
+                nt = self.tok
+                if nt.kind in ("STR", "INT", "DEC") or nt.is_op("(", "[") or \
+                        (nt.kind == "NAME" and (nt.value not in KEYWORDS or nt.value in ("true", "false"))):
                     prompt = self.postfix()
                 return N.Ask(t.line, t.col, kind, prompt)
             if w == "random" and self.peek().is_word("number") and self.peek(2).is_word("from"):
@@ -827,5 +841,5 @@ class Parser:
         return None
 
 
-def parse(src: str) -> N.Program:
-    return Parser(tokenize(src)).parse_program()
+def parse(src: str, file_index: int = 0) -> N.Program:
+    return Parser(tokenize(src, file_index)).parse_program()

@@ -1,0 +1,7 @@
+use "geometry.farrin"     # files may use each other; each loads once
+
+function square(x as Decimal) -> Decimal:
+    return x * x
+
+function describe(p as Point) -> Text:
+    return "({decimals(p.x, 1)}, {decimals(p.y, 1)})"

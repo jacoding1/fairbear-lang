@@ -25,7 +25,7 @@ from .codegen_c import generate_c
 from .diagnostics import (FairbearError, FairbearErrors, FairbearRuntimeError,
                           format_errors, runtime_message)
 from .interpreter import run_program
-from .parser import parse
+from .loader import Loader
 
 IS_WINDOWS = os.name == "nt"
 
@@ -43,8 +43,8 @@ def paint(text: str, code: str, on: bool) -> str:
     return f"\033[{code}m{text}\033[0m" if on else text
 
 
-def show_problems(errors: List[FairbearError], filename: str, source: str, expert: bool):
-    text = format_errors(errors, filename, source, expert)
+def show_problems(errors: List[FairbearError], files, source, expert: bool):
+    text = format_errors(errors, files, source, expert)
     color = _enable_colors()
     if color:
         out = []
@@ -87,17 +87,19 @@ def load(path: str) -> str:
 
 
 def front_end(path: str, expert: bool):
-    """Parse + check. Returns the checked program, or exits with friendly errors."""
+    """Load (with every used file) + check. Returns the checked program, or
+    exits with friendly errors."""
     if os.path.isdir(path) and os.path.exists(os.path.join(path, "main.farrin")):
         path = os.path.join(path, "main.farrin")
-    source = load(path)
+    load(path)                    # friendly messages for missing files / folders
+    loader = Loader()
     try:
-        prog = check(parse(source))
+        prog = check(loader.load(path))
     except FairbearErrors as e:
-        show_problems(e.errors, path, source, expert)
+        show_problems(e.errors, loader.files, None, expert)
         sys.exit(1)
     except FairbearError as e:
-        show_problems([e], path, source, expert)
+        show_problems([e], loader.files, None, expert)
         sys.exit(1)
     return prog, path
 
@@ -212,7 +214,7 @@ def cmd_run(args) -> int:
         run_program(prog)
     except FairbearRuntimeError as e:
         sys.stdout.flush()
-        print(runtime_message(e.line, e.message), file=sys.stderr)
+        print(runtime_message(e.line, e.message, getattr(prog, "file_names", None)), file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 130

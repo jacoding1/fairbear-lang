@@ -1,0 +1,22 @@
+# A toolbox for quiz games. It only holds definitions;
+# any program can borrow them with:  use "toolbox/quiz"
+
+structure Question:
+    text as Text
+    answer as Text
+
+function ask_question(q as Question) -> Boolean:
+    let reply = lowercase(trim(ask q.text))
+    if reply is lowercase(q.answer):
+        print "Correct!"
+        return true
+    print "Not quite - it was {q.answer}."
+    return false
+
+function grade(score as Number, total as Number) -> Text:
+    let percent = score * 100 / total
+    if percent is at least 80:
+        return "Amazing!"
+    else if percent is at least 50:
+        return "Nice work!"
+    return "Keep practicing - you'll get there."

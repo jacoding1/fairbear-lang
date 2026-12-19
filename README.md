@@ -93,7 +93,7 @@ built-in interpreter. Both always give exactly the same results.
 ## Learn it
 
 - **[LANGUAGE.md](LANGUAGE.md)** is the whole language on one page, with examples.
-- **[examples/](examples/)** has ten small programs that build up from "Hello" to a text adventure.
+- **[examples/](examples/)** has eleven small programs, from "Hello" to a text adventure and a quiz split across two files.
 
 ## How it works
 

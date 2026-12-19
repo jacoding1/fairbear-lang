@@ -1,0 +1,4 @@
+function ok() -> Number:
+    return 1
+
+print "I should not be here"
