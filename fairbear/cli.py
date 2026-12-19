@@ -153,7 +153,7 @@ def compile_c(c_path: str, exe_path: str, sanitize: bool = False, quiet: bool = 
     try:
         out, err = proc.communicate(timeout=4)
     except subprocess.TimeoutExpired:
-        if not quiet:
+        if not quiet and sys.stderr.isatty():
             print("(Building your program... the very first time can take a minute or two "
                   "while the C compiler gets ready.)", file=sys.stderr, flush=True)
         out, err = proc.communicate()
