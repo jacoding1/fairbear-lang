@@ -1,0 +1,38 @@
+program:
+    # Test basic array creation and access
+    let numbers be a list of Number = [1, 2, 3, 4, 5]
+    let names be a list of Text = ["Alice", "Bob", "Charlie"]
+    let empty_list be a list of Number = []
+    
+    print "First number: "
+    print without newline numbers[0]
+    print ""
+    
+    print "Second name: "
+    print without newline names[1]
+    print ""
+    
+    # Test array assignment
+    set numbers[2] to 10
+    print "Modified third number: "
+    print without newline numbers[2]
+    print ""
+    
+    # Test array length
+    let count be a Number = length of numbers
+    print "Array length: "
+    print without newline count
+    print ""
+    
+    # Test adding elements
+    add 6 to numbers
+    add "David" to names
+    
+    print "After adding elements:"
+    print "Numbers length: "
+    print without newline length of numbers
+    print ""
+    
+    print "Names length: "
+    print without newline length of names
+    print ""

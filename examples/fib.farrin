@@ -1,0 +1,9 @@
+# Simple Fibonacci
+function fib(n as Number) -> Number:
+    if n is less than 2:
+        return n
+    else:
+        return fib(n minus 1) plus fib(n minus 2)
+
+program:
+    print fib(10)

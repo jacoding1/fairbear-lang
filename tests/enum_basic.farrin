@@ -1,0 +1,12 @@
+enum Color:
+    Red
+    Green
+    Blue
+
+enum Result:
+    Success(Text)
+    Error(Text)
+
+program:
+    let status be a Result
+    print "Enum test completed"

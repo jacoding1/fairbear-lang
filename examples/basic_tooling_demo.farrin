@@ -1,0 +1,36 @@
+# Basic Fairbear Tooling Demo
+# Demonstrates Fairbear's professional development tools
+
+function calculate_sum(a as Number, b as Number) -> Number:
+    return a plus b
+
+function greet(name as Text) -> Text:
+    return "Hello, " plus name plus "!"
+
+program:
+    print "=== Fairbear Tooling Demo ==="
+    print ""
+
+    print "Testing functions and arithmetic:"
+    let result be a Number = calculate_sum(10, 5)
+    print "10 plus 5 equals:"
+    print result
+
+    print ""
+    print "Testing text operations:"
+    let greeting be a Text = greet("Fairbear Developer")
+    print greeting
+
+    print ""
+    print "🎉 Fairbear tooling is working perfectly!"
+    print ""
+    print "Available Fairbear CLI commands:"
+    print " fairbear build <file> - Compile Fairbear to executable"
+    print " fairbear run <file> - Compile and run Fairbear file"
+    print " fairbear fmt <file> - Format Fairbear code"
+    print " fairbear check <file> - Type check without compilation"
+    print " fairbear langserver - Start Language Server"
+    print " fairbear test - Run test suite"
+    print " fairbear version - Show version info"
+    print ""
+    print "Milestone 4.5 - Core Tooling: COMPLETE! ✅"

@@ -1,0 +1,7 @@
+structure Person:
+    name as Text
+    age as Number
+
+program:
+    let john be a Person
+    print "Structure test completed"

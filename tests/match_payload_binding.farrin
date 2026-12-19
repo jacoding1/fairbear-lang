@@ -1,0 +1,34 @@
+enum Message:
+    Text(Text)
+    Number(Number)
+    Empty
+
+program:
+    let m be a Message = Text("hi")
+    match m:
+        when Text(s):
+            print s
+        when Number(n):
+            print n
+        when Empty:
+            print "empty"
+
+    set m to Number(42)
+    match m:
+        when Text(s):
+            print s
+        when Number(n):
+            print n
+        when Empty:
+            print "empty"
+
+    set m to Message.Empty
+    match m:
+        when Text(s):
+            print s
+        when Number(n):
+            print n
+        when Empty:
+            print "empty"
+
+    print "Match payload binding test completed"

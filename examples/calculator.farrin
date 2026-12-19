@@ -1,0 +1,106 @@
+structure Calculat or :
+    result as Number
+    hist or y_count as Number
+
+    function add(a as Number, b as Number) -> Number:
+        return a plus b
+
+        function subtract(a as Number, b as Number) -> Number:
+            return a minus b
+
+            function multiply(a as Number, b as Number) -> Number:
+                return a times b
+
+                function divide(a as Number, b as Number) -> Number:
+                    if b is equal to 0:
+                        print "Err or : Division by zero!"
+                        return 0
+                    else:
+                        return a divided by b
+
+                        function power(base as Number, exponent as Number) -> Number:
+                            if exponent is equal to 0:
+                                return 1
+                            else:
+                                let result be a Number = 1
+                                let counter be a Number = 0
+                                while counter is less than exponent:
+                                    set result to result times base
+                                    set counter to counter plus 1
+                                    return result
+
+                                    program:
+                                        print "=== Aur or a Calculat or ==="
+                                        print "This calculat or demonstrates Aur or a's capabilities:"
+                                        print "- Structures and field access"
+                                        print "- Functions with parameters and return values"
+                                        print "- Control flow (if/else,while loops)"
+                                        print "- Mathematical operations"
+                                        print ""
+
+                                        let calc be a Calculat or = Calculat or (0, 0)
+
+                                        print "Testing basic arithmetic:"
+                                        let a be a Number = 15
+                                        let b be a Number = 7
+
+                                        print "Numbers: a = 15, b = 7"
+                                        print ""
+
+                                        let result1 be a Number = add(a, b)
+                                        print "Addition: 15 + 7 = "
+                                        print without newline result1
+                                        print ""
+
+                                        let result2 be a Number = subtract(a, b)
+                                        print "Subtraction: 15 - 7 = "
+                                        print without newline result2
+                                        print ""
+
+                                        let result3 be a Number = multiply(a, b)
+                                        print "Multiplication: 15 * 7 = "
+                                        print without newline result3
+                                        print ""
+
+                                        let result4 be a Number = divide(a, b)
+                                        print "Division: 15 / 7 = "
+                                        print without newline result4
+                                        print ""
+
+                                        print "Testing power function:"
+                                        let result5 be a Number = power(2, 8)
+                                        print "Power: 2^8 = "
+                                        print without newline result5
+                                        print ""
+
+                                        let result6 be a Number = power(3, 4)
+                                        print "Power: 3^4 = "
+                                        print without newline result6
+                                        print ""
+
+                                        print "Testing edge cases:"
+                                        let result7 be a Number = divide(10, 0)
+                                        print "Division by zero h and led gracefully"
+
+                                        print "Testing complex calculation:"
+                                        let x be a Number = 5
+                                        let y be a Number = 3
+                                        let z be a Number = 2
+
+                                        # Calculate: (5 + 3) * 2^3 - 7
+                                        let step1 be a Number = add(x, y)
+                                        let step2 be a Number = power(z, 3)
+                                        let step3 be a Number = multiply(step1, step2)
+                                        let final_result be a Number = subtract(step3, 7)
+
+                                        print "Complex calculation: (5 + 3) * 2^3 - 7 = "
+                                        print without newline final_result
+                                        print ""
+
+                                        # Update calculator with final results
+                                        set calc to Calculat or (final_result, 1)
+                                        print "Calculat or operations completed: "
+                                        print without newline calc.hist or y_count
+                                        print ""
+
+                                        print "=== Calculat or Demo Complete ==="

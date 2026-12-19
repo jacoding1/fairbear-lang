@@ -1,0 +1,3 @@
+Type checking failed for D:\NewLanguage\aurora_mvp\tests\neg\match_exhaustiveness.farrin:
+  Match statement is not exhaustive. Missing variants: Blue
+  Hint: Add 'when Blue:' cases or use 'otherwise:' to handle remaining cases

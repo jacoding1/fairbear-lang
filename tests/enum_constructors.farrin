@@ -1,0 +1,10 @@
+enum Result:
+    Success(Text)
+    Error(Text)
+
+program:
+    let a be a Result = Success("ok")
+    let b be a Result = Result.Error("E")
+    print a
+    print b
+    print "Constructors test completed"

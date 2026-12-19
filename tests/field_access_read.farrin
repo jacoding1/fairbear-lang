@@ -1,0 +1,9 @@
+structure Point:
+    x as Number
+    y as Number
+
+program:
+    let p be a Point = Point(10, 20)
+    print p.x
+    print p.y
+    print "Field access read test completed"

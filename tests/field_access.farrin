@@ -1,0 +1,9 @@
+structure Point:
+    x as Number
+    y as Number
+
+program:
+    let origin be a Point = Point(0, 0)
+    let p be a Point = Point(10, 20)
+    set origin to Point(5, 5)
+    print "Field access and constructor test completed"

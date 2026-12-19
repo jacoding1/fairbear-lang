@@ -1,0 +1,4 @@
+program:
+    let a be a Number = 5
+    let b be a Text = "hello"
+    print a plus b
