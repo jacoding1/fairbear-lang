@@ -51,9 +51,11 @@ def run(mode, src, stdin_text, extra=(), screenshot=None, input_script=None):
     cmd = CLI + ["run", f"--{mode}", *extra, src]
     try:
         res = subprocess.run(cmd, input=(stdin_text or "").encode("utf-8"), stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, env=env, timeout=120)
-    except subprocess.TimeoutExpired:
-        return None, "", "timed out"
+                             stderr=subprocess.PIPE, env=env, timeout=int(os.environ.get("FAIRBEAR_TEST_TIMEOUT", "120")))
+    except subprocess.TimeoutExpired as e:
+        partial = (e.stdout or b"").decode("utf-8", "replace")[-600:]
+        perr = (e.stderr or b"").decode("utf-8", "replace")[-600:]
+        return None, "", f"timed out. Output so far:\n{partial}\n{perr}"
     return res.returncode, res.stdout.decode("utf-8", "replace").replace("\r\n", "\n"), \
         res.stderr.decode("utf-8", "replace").replace("\r\n", "\n")
 
@@ -79,7 +81,7 @@ def check_run(name, modes, update=False):
                 shots[label] = fh.read()
         results[label] = (code, out, err)
         if code is None:
-            problems.append(f"{label}: timed out")
+            problems.append(f"{label}: {err}")
             continue
         if want_err:
             if code != 1 or want_err not in err:
