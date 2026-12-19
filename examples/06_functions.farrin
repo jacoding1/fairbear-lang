@@ -1,0 +1,23 @@
+# Functions: give a piece of work a name, then reuse it.
+
+function is_even(n as Number) -> Boolean:
+    return n mod 2 is 0
+
+function factorial(n as Number) -> Number:
+    if n is less than 2:
+        return 1
+    return n * factorial(n - 1)
+
+function average(scores as list of Number) -> Decimal:
+    let total = 0
+    for each s in scores:
+        increase total by s
+    return total / length of scores
+
+for n from 1 to 6:
+    if is_even(n):
+        print "{n} is even, and {n}! is {factorial(n)}"
+    else:
+        print "{n} is odd,  and {n}! is {factorial(n)}"
+
+print "Average of [90, 72, 85] is {average([90, 72, 85])}"

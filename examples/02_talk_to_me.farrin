@@ -1,0 +1,14 @@
+# Ask questions and use the answers.
+
+let name = ask "What is your name?"
+let age = ask number "How old are you?"
+
+print "Nice to meet you, {name}!"
+print "In ten years you will be {age + 10}."
+
+if age is less than 13:
+    print "You are a kid. Programming is a superpower - keep going!"
+else if age is less than 20:
+    print "You are a teenager."
+else:
+    print "You are a grown-up."

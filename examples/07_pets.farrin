@@ -1,0 +1,20 @@
+# Structures: group values that belong together.
+
+structure Pet:
+    name as Text
+    kind as Text
+    age as Number
+    tricks as list of Text
+
+function birthday(p as Pet) -> Pet:
+    increase p.age by 1
+    return p
+
+let rex = Pet("Rex", "dog", 3, ["sit", "roll over"])
+add "high five" to rex.tricks
+set rex to birthday(rex)
+
+print "{rex.name} the {rex.kind} is {rex.age} and knows {length of rex.tricks} tricks:"
+for each trick in rex.tricks:
+    print "  * {trick}"
+print rex

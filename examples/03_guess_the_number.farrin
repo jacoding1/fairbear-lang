@@ -1,0 +1,17 @@
+# A classic game: the computer picks a number, you guess it.
+
+let secret = random number from 1 to 100
+let guesses = 0
+
+print "I'm thinking of a number from 1 to 100."
+
+repeat forever:
+    let guess = ask number "Your guess:"
+    increase guesses by 1
+    if guess is less than secret:
+        print "Too low!"
+    else if guess is greater than secret:
+        print "Too high!"
+    else:
+        print "You got it in {guesses} guesses!"
+        stop

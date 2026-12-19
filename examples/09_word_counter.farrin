@@ -1,0 +1,16 @@
+# Working with text.
+
+let sentence = ask "Type a sentence:"
+let words = split(trim(sentence), " ")
+
+print "You typed {length of words} word(s) and {length of sentence} characters."
+print "Shouting:  {uppercase(sentence)}"
+
+let longest = ""
+for each w in words:
+    if length of w is greater than length of longest:
+        set longest to w
+print "Longest word: {longest}"
+
+reverse words
+print "Backwards: {join(words, " ")}"

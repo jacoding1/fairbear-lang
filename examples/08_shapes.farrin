@@ -1,0 +1,22 @@
+# Enums and match: a value that can be one of several kinds.
+
+enum Shape:
+    Circle(Decimal)
+    Rectangle(Decimal, Decimal)
+    Triangle(Decimal, Decimal)
+
+function area(s as Shape) -> Decimal:
+    match s:
+        when Circle(radius):
+            return 3.14159 * radius * radius
+        when Rectangle(width, height):
+            return width * height
+        when Triangle(base, height):
+            return base * height / 2
+
+let shapes = [Circle(1.0), Rectangle(3.0, 4.0), Triangle(6.0, 2.0)]
+let total = 0.0
+for each s in shapes:
+    print "{s} has area {area(s)}"
+    set total to total + area(s)
+print "Total area: {round(total)}"

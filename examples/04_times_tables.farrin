@@ -1,0 +1,6 @@
+# Loops: counting with `for`.
+
+let table = ask number "Which times table?"
+
+for i from 1 to 12:
+    print "{i} x {table} = {i * table}"

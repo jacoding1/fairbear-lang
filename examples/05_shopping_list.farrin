@@ -1,0 +1,17 @@
+# Lists: keep many things in one place.
+
+let shopping be a list of Text = []
+
+repeat forever:
+    let item = ask "Add an item (or press Enter to finish):"
+    if item is "":
+        stop
+    if shopping contains item:
+        print "{item} is already on the list."
+    else:
+        add item to shopping
+
+sort shopping
+print "You need {length of shopping} things:"
+for each item in shopping:
+    print "  - {item}"

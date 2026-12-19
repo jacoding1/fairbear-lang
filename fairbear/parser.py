@@ -318,10 +318,13 @@ class Parser:
                 self.error(f"`{w}` has to be at the very left edge of the file, not inside a block.")
             if w == "when" or w == "otherwise":
                 self.error(f"`{w}` can only be used inside a `match` block.")
-            blockers = ("(", "=", ".") if w in ("add", "remove") else ("(", "=", ".", "[")
-            if w in STATEMENT_WORDS and nxt.kind not in ("NEWLINE", "EOF") \
-                    and not nxt.is_op(*blockers):
-                return self.word_stmt()
+            if w in STATEMENT_WORDS and nxt.kind not in ("NEWLINE", "EOF"):
+                if w in ("add", "remove"):
+                    # `add (x + 1) to list` is the statement; `add(1, 2)` calls a function
+                    if not nxt.is_op("=", ".") and self.line_has_word("to" if w == "add" else "from"):
+                        return self.word_stmt()
+                elif not nxt.is_op("(", "=", ".", "["):
+                    return self.word_stmt()
         expr = self.expression()
         if self.tok.is_op("="):
             if not isinstance(expr, (N.Name, N.Field, N.Index)):
@@ -336,6 +339,23 @@ class Parser:
                        tok=t)
         self.end_of_line()
         return N.ExprStmt(t.line, t.col, expr)
+
+    def line_has_word(self, word: str) -> bool:
+        """Is `word` on the rest of this line, outside any brackets?"""
+        depth = 0
+        j = self.i + 1
+        while j < len(self.toks):
+            t = self.toks[j]
+            if t.kind in ("NEWLINE", "EOF"):
+                return False
+            if t.is_op("(", "["):
+                depth += 1
+            elif t.is_op(")", "]"):
+                depth -= 1
+            elif depth == 0 and t.is_word(word):
+                return True
+            j += 1
+        return False
 
     def let_stmt(self) -> N.Let:
         t = self.next()

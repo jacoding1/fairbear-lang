@@ -1,0 +1,47 @@
+# A tiny text adventure that puts it all together.
+
+enum Room:
+    Forest
+    Cave
+    River
+    Treasure
+
+function describe(r as Room) -> Text:
+    match r:
+        when Forest:
+            return "You are in a quiet forest. Paths lead to a cave and a river."
+        when Cave:
+            return "A dark cave. Something glitters deeper inside."
+        when River:
+            return "A rushing river. A bear is fishing. It looks friendly."
+        when Treasure:
+            return "You found the treasure!"
+
+let here = Forest
+let steps = 0
+let has_fish = false
+
+while here is not Treasure:
+    print ""
+    print describe(here)
+    let choice = lowercase(ask "Where do you go? (forest / cave / river)")
+    increase steps by 1
+    match choice:
+        when "forest":
+            set here to Forest
+        when "river":
+            set here to River
+            if not has_fish:
+                print "The bear shares a fish with you. Bears are fair like that."
+                set has_fish to true
+        when "cave":
+            if has_fish:
+                set here to Treasure
+            else:
+                print "It's too scary to go in on an empty stomach."
+                set here to Cave
+        otherwise:
+            print "I don't know that place."
+
+print describe(here)
+print "You finished in {steps} steps."

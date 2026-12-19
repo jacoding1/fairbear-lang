@@ -1,0 +1,4 @@
+# Your first Fairbear program.
+# Run it with:  fairbear run 01_hello.farrin
+
+print "Hello, world!"

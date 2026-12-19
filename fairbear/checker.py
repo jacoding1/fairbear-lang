@@ -587,8 +587,15 @@ class Checker:
             self.err(s.target, f"`add` needs a list, but this is a {tt.show()}.",
                      "To change a number, use:  increase score by 1")
             return
-        self.check_expr(s.value, tt.elem)
-        s.value = self.coerce(s.value, tt.elem, "the list")
+        vt = self.check_expr(s.value, tt.elem)
+        if vt is not None and vt is not UNKNOWN and not same(vt, tt.elem) and not (vt is NUMBER and tt.elem is DECIMAL):
+            hint = None
+            if same(vt, tt):
+                hint = "To add every item from another list, use:  set my_list to my_list + other_list"
+            self.err(s.value, f"This list holds {tt.elem.show()} values, so a {vt.show()} can't be added to it.",
+                     hint, "FB202")
+            return
+        s.value = self.coerce(s.value, tt.elem, "the item")
         s.list_ty = tt
 
     def stmt_Remove(self, s: N.Remove):

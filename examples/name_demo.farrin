@@ -1,6 +1,0 @@
-program:
-    let name be a Text = "Jimmy"
-    print "Hello,"
-    print name
-    print without newline "Hello, "
-    print name
