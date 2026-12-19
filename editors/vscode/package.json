@@ -5,7 +5,7 @@
   "version": "0.2.0",
   "publisher": "fairbear",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/fairbear/fairbear" },
+  "repository": { "type": "git", "url": "https://github.com/jacoding1/fairbear-lang" },
   "icon": "icon.png",
   "engines": { "vscode": "^1.75.0" },
   "categories": ["Programming Languages", "Education"],
