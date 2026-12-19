@@ -114,6 +114,7 @@ If Fairbear isn't installed with pip, set *Fairbear: Path* in Settings to your `
 
 - **[LANGUAGE.md](LANGUAGE.md)** is the whole language on one page, with examples.
 - **[ROADMAP.md](ROADMAP.md)** shows what's built and what's next.
+- **[HANDOFF.md](HANDOFF.md)** is for contributors: current status, how to verify, pitfalls, next steps.
 - **[SECURITY.md](SECURITY.md)** explains what Fairbear guarantees, how it's checked, and the latest security audit.
 - **[examples/](examples/)** has fourteen small programs: "Hello", a text adventure, a quiz split
   across two files, a catch-the-stars game, a paint program and a piano.
@@ -139,9 +140,10 @@ bounds-checked, and whole-number math is overflow-checked.
 ## Testing
 
 ```bash
-python tests/run_tests.py           # 90 tests; every program runs in BOTH backends
+python tests/run_tests.py           # ~190 tests; every program runs in BOTH backends
 python tests/run_tests.py --asan    # also under AddressSanitizer + UBSan (Linux/macOS)
 python tests/fuzz.py 200            # random programs: interpreter vs sanitized native
+python tests/security_checks.py     # strict warnings, static analyzer, hostile input
 ```
 
 Every native test run also counts live heap objects and fails on any leak. CI

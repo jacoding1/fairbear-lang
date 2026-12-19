@@ -16,6 +16,8 @@ from their first `print "Hello"` to real apps, tools and games.
 
 ✅ done · 🔨 in progress · 📋 planned
 
+**Next up:** #5 the text toolkit, then a v2.1.0 release. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
+
 ## Where it stands today (measured)
 
 Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
@@ -35,8 +37,14 @@ Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
    and `fail "message"` to report your own. Every runtime error can be caught.
 4. ✅ **Files and the system:** `read_file`, `write_file`, `append_to_file`, `file_exists`,
    command-line `arguments`, `exit with code`, the date and time.
-5. 📋 **Text toolkit:** `replace`, `find`, `starts_with`, `ends_with`, a piece of a text, characters,
+5. 🔨 **Text toolkit (next):** `replace`, `find`, `starts_with`, `ends_with`, a piece of a text, characters,
    and the position in a `for each` loop.
+
+## Done along the way
+- ✅ **Security audit** (December 2026): 11 findings fixed, automated checks in CI, private
+  vulnerability reporting. See [SECURITY.md](SECURITY.md).
+- ✅ **Reliable CI:** hung tests are killed with everything they started and named in the log;
+  every job has a time limit. That found a Windows-only hang in `try` (MinGW GCC 15), now fixed.
 
 ## Milestone 2: Tools like Cargo
 6. 📋 **Tests in the language:** `test "adding works":` blocks with `expect total is 5`,
