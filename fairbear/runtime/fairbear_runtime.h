@@ -47,7 +47,7 @@
 #define FB_MAX_DEPTH 10000
 
 typedef enum { FB_K_NOTHING = 0, FB_K_NUM, FB_K_DEC, FB_K_BOOL, FB_K_OBJ } FbKind;
-typedef enum { FB_O_TEXT = 1, FB_O_LIST, FB_O_RECORD, FB_O_VARIANT } FbObjKind;
+typedef enum { FB_O_TEXT = 1, FB_O_LIST, FB_O_RECORD, FB_O_VARIANT, FB_O_DICT } FbObjKind;
 
 typedef struct FbObj { int64_t rc; int kind; } FbObj;   /* rc < 0: immortal literal */
 typedef struct FbValue { int k; union { int64_t n; double d; int b; FbObj *o; } u; } FbValue;
@@ -63,6 +63,9 @@ typedef struct FbType {
 typedef struct FbText { FbObj h; int64_t len; int64_t chars; char data[1]; } FbText;
 typedef struct FbList { FbObj h; int64_t len, cap; FbValue *items; } FbList;
 typedef struct FbRecord { FbObj h; const FbType *type; int tag; int64_t n; FbValue f[1]; } FbRecord;
+/* dictionary: entries in the order they were added, plus a hash index of entry positions
+ * (open addressing; slot holds position + 1, 0 = empty). Keys are Text or whole Numbers. */
+typedef struct FbDict { FbObj h; int64_t len, cap, icap; FbValue *keys, *vals; int64_t *index; } FbDict;
 
 #define FB_N(v) ((v).u.n)
 #define FB_D(v) ((v).u.d)
@@ -70,6 +73,7 @@ typedef struct FbRecord { FbObj h; const FbType *type; int tag; int64_t n; FbVal
 #define FB_TEXT(v) ((FbText *)(v).u.o)
 #define FB_LIST(v) ((FbList *)(v).u.o)
 #define FB_REC(v) ((FbRecord *)(v).u.o)
+#define FB_DICT(v) ((FbDict *)(v).u.o)
 
 static int64_t fb_live_objects = 0;
 static const char *const *fb_file_names = NULL;   /* set by the program: file number -> name */
@@ -140,6 +144,12 @@ static void fb_free(FbObj *o) {
     } else if (o->kind == FB_O_RECORD || o->kind == FB_O_VARIANT) {
         FbRecord *r = (FbRecord *)o;
         for (i = 0; i < r->n; i++) fb_release(r->f[i]);
+    } else if (o->kind == FB_O_DICT) {
+        FbDict *d = (FbDict *)o;
+        for (i = 0; i < d->len; i++) { fb_release(d->keys[i]); fb_release(d->vals[i]); }
+        free(d->keys);
+        free(d->vals);
+        free(d->index);
     }
     free(o);
     fb_live_objects--;
@@ -290,6 +300,18 @@ static void fb_fmt(FbBuf *b, FbValue v, int nested) {
             fb_fmt(b, r->f[i], 1);
         }
         fb_buf_put(b, ")", 1);
+        return;
+    }
+    case FB_O_DICT: {
+        FbDict *d = FB_DICT(v);
+        fb_buf_put(b, "{", 1);
+        for (i = 0; i < d->len; i++) {
+            if (i) fb_buf_put(b, ", ", 2);
+            fb_fmt(b, d->keys[i], 1);
+            fb_buf_put(b, ": ", 2);
+            fb_fmt(b, d->vals[i], 1);
+        }
+        fb_buf_put(b, "}", 1);
         return;
     }
     case FB_O_VARIANT: {
@@ -501,6 +523,162 @@ static FbValue fb_list_concat(FbValue a, FbValue b) {
     return c;
 }
 
+
+/* -------------------------------------------------------- dictionaries */
+static uint64_t fb_hash(FbValue k) {
+    uint64_t h;
+    if (k.k == FB_K_NUM) {                       /* splitmix64 finalizer */
+        h = (uint64_t)k.u.n + 0x9E3779B97F4A7C15ULL;
+        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        h = (h ^ (h >> 27)) * 0x94D049BB133111EBULL;
+        return h ^ (h >> 31);
+    } else {                                     /* FNV-1a over the text's bytes */
+        FbText *t = FB_TEXT(k);
+        int64_t i;
+        h = 1469598103934665603ULL;
+        for (i = 0; i < t->len; i++) { h ^= (unsigned char)t->data[i]; h *= 1099511628211ULL; }
+        return h;
+    }
+}
+
+static int fb_key_equal(FbValue a, FbValue b) {
+    if (a.k == FB_K_NUM) return b.k == FB_K_NUM && a.u.n == b.u.n;
+    return b.k == FB_K_OBJ && fb_text_cmp(a, b) == 0;
+}
+
+static FbValue fb_dict_new(int64_t cap) {
+    FbDict *d = (FbDict *)fb_alloc(sizeof(FbDict), FB_O_DICT);
+    d->len = 0;
+    d->cap = cap > 0 ? cap : 0;
+    d->keys = d->cap ? (FbValue *)fb_xmalloc(sizeof(FbValue) * (size_t)d->cap) : NULL;
+    d->vals = d->cap ? (FbValue *)fb_xmalloc(sizeof(FbValue) * (size_t)d->cap) : NULL;
+    d->icap = 0;
+    d->index = NULL;
+    return fb_obj(d);
+}
+
+static void fb_dict_reindex(FbDict *d) {
+    int64_t need = 8, i;
+    while (need < d->cap * 2) need *= 2;
+    free(d->index);
+    d->icap = need;
+    d->index = (int64_t *)fb_xmalloc(sizeof(int64_t) * (size_t)need);
+    memset(d->index, 0, sizeof(int64_t) * (size_t)need);
+    for (i = 0; i < d->len; i++) {
+        uint64_t s = fb_hash(d->keys[i]) & (uint64_t)(need - 1);
+        while (d->index[s]) s = (s + 1) & (uint64_t)(need - 1);
+        d->index[s] = i + 1;
+    }
+}
+
+/* position of key, or -1 */
+static int64_t fb_dict_find(FbDict *d, FbValue key) {
+    uint64_t s;
+    if (d->len == 0) return -1;
+    if (!d->index) fb_dict_reindex(d);
+    s = fb_hash(key) & (uint64_t)(d->icap - 1);
+    while (d->index[s]) {
+        int64_t pos = d->index[s] - 1;
+        if (fb_key_equal(d->keys[pos], key)) return pos;
+        s = (s + 1) & (uint64_t)(d->icap - 1);
+    }
+    return -1;
+}
+
+/* copy-on-write: make sure *p is a dictionary nobody else is looking at */
+static FbDict *fb_dict_mut(FbValue *p) {
+    FbDict *d = FB_DICT(*p);
+    if (d->h.rc != 1) {
+        int64_t i;
+        FbValue c = fb_dict_new(d->len);
+        FbDict *n = FB_DICT(c);
+        for (i = 0; i < d->len; i++) {
+            n->keys[i] = d->keys[i]; fb_retain(d->keys[i]);
+            n->vals[i] = d->vals[i]; fb_retain(d->vals[i]);
+        }
+        n->len = d->len;
+        fb_release(*p);
+        *p = c;
+        return n;
+    }
+    return d;
+}
+
+static void fb_missing_key(FbValue key, int line) {
+    char *q = fb_quoted(key);
+    fb_fail(line, "There is no %s in this dictionary.", q ? q : "");
+}
+
+static inline FbValue fb_dict_get(FbValue v, FbValue key, int line) {     /* borrowed */
+    FbDict *d = FB_DICT(v);
+    int64_t pos = fb_dict_find(d, key);
+    if (pos < 0) fb_missing_key(key, line);
+    return d->vals[pos];
+}
+
+static int fb_dict_has(FbValue v, FbValue key) { return fb_dict_find(FB_DICT(v), key) >= 0; }
+
+/* slot for key's value; with `create`, a missing key is added (holding nothing until it's set) */
+static FbValue *fb_dict_slot(FbValue *p, FbValue key, int create, int line) {
+    FbDict *d = FB_DICT(*p);
+    int64_t pos = fb_dict_find(d, key);
+    if (pos < 0 && !create) fb_missing_key(key, line);
+    d = fb_dict_mut(p);
+    if (pos >= 0) return &d->vals[pos];
+    if (d->len + 1 > d->cap) {
+        int64_t cap = d->cap ? d->cap * 2 : 4;
+        d->keys = (FbValue *)fb_xrealloc(d->keys, sizeof(FbValue) * (size_t)cap);
+        d->vals = (FbValue *)fb_xrealloc(d->vals, sizeof(FbValue) * (size_t)cap);
+        d->cap = cap;
+        free(d->index);
+        d->index = NULL;
+    }
+    d->keys[d->len] = key;
+    fb_retain(key);
+    d->vals[d->len] = fb_nothing();
+    d->len++;
+    if (d->index) {
+        uint64_t s = fb_hash(key) & (uint64_t)(d->icap - 1);
+        while (d->index[s]) s = (s + 1) & (uint64_t)(d->icap - 1);
+        d->index[s] = d->len;
+    }
+    return &d->vals[d->len - 1];
+}
+
+static void fb_dict_put(FbValue *p, FbValue key, FbValue v) {      /* both borrowed */
+    FbValue *slot = fb_dict_slot(p, key, 1, 0);
+    fb_retain(v);
+    fb_release(*slot);
+    *slot = v;
+}
+
+static void fb_dict_remove(FbValue *p, FbValue key) {
+    FbDict *d = FB_DICT(*p);
+    int64_t pos = fb_dict_find(d, key);
+    if (pos < 0) return;
+    d = fb_dict_mut(p);
+    fb_release(d->keys[pos]);
+    fb_release(d->vals[pos]);
+    memmove(&d->keys[pos], &d->keys[pos + 1], sizeof(FbValue) * (size_t)(d->len - pos - 1));
+    memmove(&d->vals[pos], &d->vals[pos + 1], sizeof(FbValue) * (size_t)(d->len - pos - 1));
+    d->len--;
+    free(d->index);           /* positions moved: rebuilt on the next lookup */
+    d->index = NULL;
+}
+
+static FbValue fb_dict_list(FbValue v, int vals) {      /* keys(d) / values(d) */
+    FbDict *d = FB_DICT(v);
+    FbValue c = fb_list_new(d->len);
+    FbList *l = FB_LIST(c);
+    int64_t i;
+    for (i = 0; i < d->len; i++) {
+        l->items[i] = vals ? d->vals[i] : d->keys[i];
+        fb_retain(l->items[i]);
+    }
+    l->len = d->len;
+    return c;
+}
+
 static int fb_compare(const FbValue *a, const FbValue *b) {
     if (a->k == FB_K_NUM) return a->u.n < b->u.n ? -1 : a->u.n > b->u.n;
     if (a->k == FB_K_DEC) return a->u.d < b->u.d ? -1 : a->u.d > b->u.d;
@@ -567,6 +745,7 @@ static FbValue fb_text_at(FbValue v, int64_t idx, int line) {   /* owned */
 
 static inline int64_t fb_length(FbValue v) {
     if (v.u.o->kind == FB_O_TEXT) return FB_TEXT(v)->chars;
+    if (v.u.o->kind == FB_O_DICT) return FB_DICT(v)->len;
     return FB_LIST(v)->len;
 }
 
@@ -616,6 +795,15 @@ static int fb_equal(FbValue a, FbValue b) {
     }
     if (a.u.o->kind != b.u.o->kind) return 0;
     switch (a.u.o->kind) {
+    case FB_O_DICT: {          /* same keys with equal values; order doesn't matter */
+        FbDict *x = FB_DICT(a), *y = FB_DICT(b);
+        if (x->len != y->len) return 0;
+        for (i = 0; i < x->len; i++) {
+            int64_t pos = fb_dict_find(y, x->keys[i]);
+            if (pos < 0 || !fb_equal(x->vals[i], y->vals[pos])) return 0;
+        }
+        return 1;
+    }
     case FB_O_TEXT: return fb_text_cmp(a, b) == 0;
     case FB_O_LIST: {
         FbList *x = FB_LIST(a), *y = FB_LIST(b);

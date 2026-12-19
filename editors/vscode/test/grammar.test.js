@@ -53,6 +53,8 @@ const CASES = [
   ["match s:", "match", "keyword.control"],
   ['circle(x, 300, 40, "orange")', "circle", "support.function.builtin"],
   ["next_frame()", "next_frame", "support.function.builtin"],
+  ['if ages has "Ann":', "has", "keyword.operator"],
+  ["print keys(ages)", "keys", "support.function.builtin"],
   ["    when Circle(r):", "Circle", "entity.name.type"],
 ];
 

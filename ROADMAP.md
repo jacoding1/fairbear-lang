@@ -29,7 +29,7 @@ Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
 ## Milestone 1: Real programs
 1. ✅ **Smarter types:** `let names = []` works; the list's type is worked out from how it's used,
    like Rust. One mistake gives one error, never a chain of confusing ones.
-2. 📋 **Dictionaries:** look things up by name.
+2. ✅ **Dictionaries:** look things up by name.
    `let ages = {"Ann": 9, "Bo": 11}`, `ages["Ann"]`, `if ages has "Ann"`, `for each name in ages`.
 3. 📋 **Handling problems:** `try:` … `if it fails:` with `the problem` explaining what went wrong,
    and `fail "message"` to report your own. Every runtime error can be caught.

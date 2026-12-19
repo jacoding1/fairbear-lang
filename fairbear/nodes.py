@@ -19,11 +19,16 @@ class Node:
 # ---------------------------------------------------------------- types ----
 @dataclass
 class TypeRef(Node):
-    name: str                       # "Number", "Point", ... or "list"
-    elem: Optional["TypeRef"] = None  # element type for lists
+    name: str                       # "Number", "Point", ... or "list" / "dictionary"
+    elem: Optional["TypeRef"] = None  # element type for lists, value type for dictionaries
+    key: Optional["TypeRef"] = None   # key type for dictionaries
 
     def show(self) -> str:
-        return f"list of {self.elem.show()}" if self.name == "list" else self.name
+        if self.name == "list":
+            return f"list of {self.elem.show()}"
+        if self.name == "dictionary":
+            return f"dictionary of {self.key.show()} to {self.elem.show()}"
+        return self.name
 
 
 # ---------------------------------------------------------- expressions ----
@@ -56,6 +61,12 @@ class TextLit(Expr):
 @dataclass
 class ListLit(Expr):
     items: List[Expr]
+
+
+@dataclass
+class DictLit(Expr):
+    keys: List[Expr]
+    values: List[Expr]
 
 
 @dataclass

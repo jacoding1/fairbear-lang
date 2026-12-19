@@ -79,6 +79,31 @@ class ListType(Type):
         return hash("list")
 
 
+class DictType(Type):
+    """`dictionary of Text to Number`: values looked up by a key (Text or Number)."""
+
+    def __init__(self, key: Type, value: Type):
+        self._key = key
+        self._value = value
+
+    @property
+    def key(self) -> Type:
+        return deref(self._key)
+
+    @property
+    def value(self) -> Type:
+        return deref(self._value)
+
+    def show(self) -> str:
+        return f"dictionary of {self.key.show()} to {self.value.show()}"
+
+    def __eq__(self, other):
+        return isinstance(other, DictType) and same(other.key, self.key) and same(other.value, self.value)
+
+    def __hash__(self):
+        return hash("dictionary")
+
+
 class StructType(Type):
     def __init__(self, name: str):
         self.name = name
@@ -117,6 +142,8 @@ def same(a: Optional[Type], b: Optional[Type]) -> bool:
         return same(b, a)
     if isinstance(a, ListType) and isinstance(b, ListType):
         return same(a.elem, b.elem)
+    if isinstance(a, DictType) and isinstance(b, DictType):
+        return same(a.key, b.key) and same(a.value, b.value)
     return False
 
 
@@ -124,7 +151,11 @@ def occurs(h: Hole, t: Type) -> bool:
     t = deref(t)
     if t is h:
         return True
-    return isinstance(t, ListType) and occurs(h, t.elem)
+    if isinstance(t, ListType):
+        return occurs(h, t.elem)
+    if isinstance(t, DictType):
+        return occurs(h, t.key) or occurs(h, t.value)
+    return False
 
 
 def unresolved(t: Optional[Type]) -> Optional[Hole]:
@@ -134,6 +165,8 @@ def unresolved(t: Optional[Type]) -> Optional[Hole]:
         return t
     if isinstance(t, ListType):
         return unresolved(t.elem)
+    if isinstance(t, DictType):
+        return unresolved(t.key) or unresolved(t.value)
     return None
 
 
@@ -143,4 +176,7 @@ def settle(t):
     if isinstance(t, ListType):
         e = settle(t.elem)
         return t if e is t._elem else ListType(e)
+    if isinstance(t, DictType):
+        k, v = settle(t.key), settle(t.value)
+        return t if (k is t._key and v is t._value) else DictType(k, v)
     return t

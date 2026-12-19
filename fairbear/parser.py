@@ -93,6 +93,9 @@ class Parser:
 
     def expect_op(self, op: str, hint: str = None) -> Token:
         if not self.tok.is_op(op):
+            if op == ":" and self.tok.is_op("{"):
+                self.error("Fairbear doesn't use { } around blocks.",
+                           "End this line with ':' and indent the lines inside it by 4 spaces.")
             if op == ":" and self.tok.kind == "NEWLINE":
                 self.error("I expected a ':' at the end of this line.",
                            hint or "Lines that start a block (if, while, for, function...) end with ':'")
@@ -179,6 +182,12 @@ class Parser:
             self.next()
             self.next()
             return N.TypeRef(t.line, t.col, "list", self.type_ref())
+        if t.is_word("dictionary") and self.peek().is_word("of"):
+            self.next()
+            self.next()
+            key = self.type_ref()
+            self.expect_word("to", "For example:  dictionary of Text to Number")
+            return N.TypeRef(t.line, t.col, "dictionary", self.type_ref(), key)
         if t.kind != "NAME" or t.value in KEYWORDS:
             self.error(f"I expected a type (like Number, Text or Boolean), but found {self.describe(t)}.")
         self.next()
@@ -284,6 +293,9 @@ class Parser:
     # ---------------------------------------------------------- statements
     def statement(self) -> N.Stmt:
         t = self.tok
+        if t.is_op("}"):
+            self.error("Fairbear doesn't use { } around blocks.",
+                       "A block ends when the lines stop being indented, so this '}' can go.")
         if t.kind == "NAME":
             w = t.value
             nxt = self.peek()
@@ -400,7 +412,7 @@ class Parser:
         t = self.tok
         if t.is_word("a", "an"):
             return True
-        if t.is_word("list") and self.peek().is_word("of"):
+        if t.is_word("list", "dictionary") and self.peek().is_word("of"):
             return True
         if t.kind == "NAME" and t.value[:1].isupper() and t.value not in KEYWORDS:
             nxt = self.peek()
@@ -645,6 +657,9 @@ class Parser:
         if t.is_word("contains"):
             self.next()
             return "contains", "contains", False
+        if t.is_word("has"):
+            self.next()
+            return "has", "has", False
         if not t.is_word("is"):
             return None, None, False
         self.next()
@@ -795,6 +810,22 @@ class Parser:
                                    "Separate list items with commas, like [1, 2, 3]")
             self.next()
             return N.ListLit(t.line, t.col, items)
+        if t.is_op("{"):
+            self.next()
+            keys, values = [], []
+            while not self.tok.is_op("}"):
+                keys.append(self.expression())
+                if not self.tok.is_op(":"):
+                    self.error(f"I expected ':' after this key, but found {self.describe(self.tok)}.",
+                               'A dictionary pairs each key with a value, like {"Ann": 9, "Bo": 11}')
+                self.next()
+                values.append(self.expression())
+                if not self.accept_op(","):
+                    if not self.tok.is_op("}"):
+                        self.error(f"I expected ',' or '}}' but found {self.describe(self.tok)}.",
+                                   'Separate the pairs with commas, like {"Ann": 9, "Bo": 11}')
+            self.next()
+            return N.DictLit(t.line, t.col, keys, values)
         if t.kind == "NAME":
             w = t.value
             if w in ("true", "false"):

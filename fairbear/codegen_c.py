@@ -15,7 +15,7 @@ import os
 from typing import Dict, List, Optional, Tuple
 
 from . import nodes as N
-from .types import BOOLEAN, DECIMAL, NOTHING, NUMBER, TEXT, EnumType, ListType, StructType, Type
+from .types import BOOLEAN, DECIMAL, NOTHING, NUMBER, TEXT, DictType, EnumType, ListType, StructType, Type
 
 RUNTIME_PATH = os.path.join(os.path.dirname(__file__), "runtime", "fairbear_runtime.h")
 GRAPHICS_PATH = os.path.join(os.path.dirname(__file__), "runtime", "fairbear_graphics.h")
@@ -180,8 +180,9 @@ class CGen:
             self.emit(f"fb_assign(&{cname}, {v});")
         self.end_stmt(mark)
 
-    def place(self, t: N.Expr, line: int) -> str:
-        """C expression of type FbValue* for a changeable place (copy-on-write)."""
+    def place(self, t: N.Expr, line: int, create: bool = False) -> str:
+        """C expression of type FbValue* for a changeable place (copy-on-write).
+        `create`: a missing dictionary key may be added (only when it is being set)."""
         if isinstance(t, N.Name):
             return "&v_" + mangle(t.name)
         if isinstance(t, N.Field):
@@ -192,6 +193,9 @@ class CGen:
         base = self.place(t.obj, line)
         i = self.expr(t.index)
         p = self.fresh("p")
+        if isinstance(t.obj.ty, DictType):
+            self.emit(f"FbValue *{p} = fb_dict_slot({base}, {i}, {1 if create else 0}, {t.line});")
+            return p
         self.emit(f"FbValue *{p} = fb_list_slot({base}, FB_N({i}), {t.line});")
         return p
 
@@ -205,7 +209,7 @@ class CGen:
     def s_Assign(self, s: N.Assign):
         mark = self.begin_stmt(s.line)
         o = self.owned_value(s.value)
-        p = self.place(s.target, s.line)
+        p = self.place(s.target, s.line, create=True)
         self.emit(f"fb_set_owned({p}, {o});")
         self.end_stmt(mark)
 
@@ -225,7 +229,8 @@ class CGen:
         else:
             o = self.owned_value(s.value)
             p = self.place(s.target, s.line)
-            self.emit(f"fb_list_remove_value({p}, {o});")
+            fn = "fb_dict_remove" if getattr(s, "dict_ty", None) is not None else "fb_list_remove_value"
+            self.emit(f"{fn}({p}, {o});")
             self.emit(f"fb_release({o});")
         self.end_stmt(mark)
 
@@ -364,6 +369,8 @@ class CGen:
         v = self.expr(s.iterable)
         if s.iterable.ty is TEXT:
             self.emit(f"{it} = fb_text_chars({v});")
+        elif isinstance(s.iterable.ty, DictType):
+            self.emit(f"{it} = fb_dict_list({v}, 0);")
         else:
             self.emit(f"fb_assign(&{it}, {v});")
         self.end_stmt(mark)
@@ -484,6 +491,8 @@ class CGen:
             return self.lit_text("")
         if isinstance(t, ListType):
             return "fb_list_new(0)"
+        if isinstance(t, DictType):
+            return "fb_dict_new(0)"
         if isinstance(t, (StructType, EnumType)):
             return f"D_{mangle(t.name)}()"
         return "fb_nothing()"
@@ -517,6 +526,14 @@ class CGen:
             self.emit(f"fb_list_push(&{t}, {v});")
         return t
 
+    def e_DictLit(self, e: N.DictLit):
+        t = self.set_temp(f"fb_dict_new({len(e.keys)})", True, e.ty)
+        for k, v in zip(e.keys, e.values):
+            kv = self.expr(k)
+            vv = self.expr(v)
+            self.emit(f"fb_dict_put(&{t}, {kv}, {vv});")
+        return t
+
     def e_Name(self, e: N.Name):
         if e.kind == "var":
             return "v_" + mangle(e.name)
@@ -539,6 +556,8 @@ class CGen:
         i = self.expr(e.index)
         if e.obj.ty is TEXT:
             return self.set_temp(f"fb_text_at({v}, FB_N({i}), {e.line})", True, TEXT)
+        if isinstance(e.obj.ty, DictType):
+            return self.set_temp(f"fb_dict_get({v}, {i}, {e.line})", False, e.ty)
         return self.set_temp(f"fb_list_get({v}, FB_N({i}), {e.line})", False, e.ty)
 
     def e_Length(self, e: N.Length):
@@ -613,6 +632,8 @@ class CGen:
             return self.set_temp(f"fb_bool(fb_text_cmp({a}, {b}) {op} 0)", False, BOOLEAN)
         if op == "contains":
             return self.set_temp(f"fb_bool(fb_contains({a}, {b}))", False, BOOLEAN)
+        if op == "has":
+            return self.set_temp(f"fb_bool(fb_dict_has({a}, {b}))", False, BOOLEAN)
         raise AssertionError(op)
 
     def e_Call(self, e: N.Call):
@@ -698,6 +719,8 @@ class CGen:
             return self.set_temp(f"fb_decimals(FB_D({args[0]}), FB_N({args[1]}), {line})", True, TEXT)
         if name == "join":
             return self.set_temp(f"fb_join({args[0]}, {args[1]})", True, TEXT)
+        if name in ("keys", "values"):
+            return self.set_temp(f"fb_dict_list({args[0]}, {1 if name == 'values' else 0})", True, e.ty)
         raise AssertionError(name)
 
     # ---------------------------------------------------------- program

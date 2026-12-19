@@ -1,0 +1,2 @@
+let ages = {"Ann": 9}
+print ages[1]

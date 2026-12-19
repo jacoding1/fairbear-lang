@@ -15,7 +15,7 @@ from typing import Dict, List, Optional, Tuple
 from . import nodes as N
 from .diagnostics import FairbearError, FairbearErrors, did_you_mean
 from .types import (BOOLEAN, DECIMAL, NOTHING, NUMBER, PRIMS, TEXT, UNKNOWN, EnumType,
-                    Hole, ListType, StructType, Type, deref, same, settle, unresolved)
+                    DictType, Hole, ListType, StructType, Type, deref, same, settle, unresolved)
 
 BUILTINS = {
     "round": "round(x) rounds a Decimal to the nearest whole Number",
@@ -35,6 +35,8 @@ BUILTINS = {
     "split": "split(text, separator) cuts text into a list of Text",
     "join": "join(list, separator) glues a list of Text together",
     "decimals": "decimals(x, places) shows a number with exactly that many decimal places: decimals(3.5, 2) is \"3.50\"",
+    "keys": "keys(dictionary) gives a list of its keys, in the order they were added",
+    "values": "values(dictionary) gives a list of its values, in the order they were added",
 }
 
 TYPE_HINTS = {
@@ -219,6 +221,10 @@ class Checker:
             return NOTHING
         if ref.name == "list":
             return ListType(self.resolve_type(ref.elem))
+        if ref.name == "dictionary":
+            kt = self.resolve_type(ref.key)
+            self.check_key_type(ref.key, kt)
+            return DictType(kt, self.resolve_type(ref.elem))
         if ref.name in PRIMS:
             return PRIMS[ref.name]
         if ref.name in self.structs:
@@ -240,6 +246,14 @@ class Checker:
             hint = f"'{ref.name}' is a variant of the enum '{self.variants[ref.name][0][0].name}'; use that as the type."
         self.err(ref, f"I don't know a type called '{ref.name}'.", hint, "FB201", len(ref.name))
         return UNKNOWN
+
+    def check_key_type(self, node, t: Type) -> bool:
+        t = deref(t)
+        if t is None or t is UNKNOWN or isinstance(t, Hole) or t is TEXT or t is NUMBER:
+            return True
+        self.err(node, f"Dictionary keys must be Text or a whole Number, not a {t.show()}.",
+                 'For example:  {"Ann": 9}  or  {1: "gold", 2: "silver"}', "FB204")
+        return False
 
     # -------------------------------------------------------------- scopes
     def lookup(self, name: str) -> Optional[Type]:
@@ -412,6 +426,10 @@ class Checker:
                 self.err(t, "Text can't be changed one letter at a time.",
                          "Build new text instead, for example with + or {braces}.")
                 return None
+            if isinstance(ot, DictType):
+                self.check_key(t.index, ot)
+                t.ty = ot.value
+                return ot.value
             if not isinstance(ot, ListType):
                 self.err(t, f"A {ot.show()} isn't a list, so it has no items.")
                 return None
@@ -421,6 +439,16 @@ class Checker:
             return ot.elem
         self.err(t, "This can't be changed.")
         return None
+
+    def check_key(self, key: N.Expr, dt: DictType) -> None:
+        """Check a key used to look something up in a dictionary (fills in the coerced node)."""
+        kt = self.check_expr(key, dt.key)
+        if kt is None:
+            return
+        if self.check_key_type(key, kt) and not same(kt, dt.key):
+            self.err(key, f"This dictionary's keys are {dt.key.show()}, but this is a {kt.show()}.",
+                     "Turn text into a Number with to_number(...), or a Number into text with to_text(...)."
+                     if {deref(kt), dt.key} == {TEXT, NUMBER} else None, "FB202")
 
     def stmt_Print(self, s: N.Print):
         if s.value is not None:
@@ -485,10 +513,12 @@ class Checker:
         elem = NUMBER
         if isinstance(t, ListType):
             elem = t.elem
+        elif isinstance(t, DictType):
+            elem = t.key
         elif t is TEXT:
             elem = TEXT
         elif t is not None:
-            self.err(s.iterable, f"`for each` needs a list or text, but this is a {t.show()}.",
+            self.err(s.iterable, f"`for each` needs a list, dictionary or text, but this is a {t.show()}.",
                      "To count, use:  for i from 1 to 10:")
         s.elem_ty = elem
         self.check_new_name(s, s.var)
@@ -626,6 +656,11 @@ class Checker:
             self.err(s, "`add` puts things into a list, but this is Text.",
                      "To join text, use:  set name to name + \"more\"")
             return
+        if isinstance(tt, DictType):
+            self.check_expr(s.value)
+            self.err(s, "`add` is for lists. To put something in a dictionary, give it a key.",
+                     'For example:  set ages["Cy"] to 7')
+            return
         if not isinstance(tt, ListType):
             self.check_expr(s.value)
             self.err(s.target, f"`add` needs a list, but this is a {tt.show()}.",
@@ -646,6 +681,14 @@ class Checker:
         tt = self.check_target(s.target, "change")
         if tt is None:
             return
+        if isinstance(tt, DictType):
+            if s.index is not None:
+                self.err(s, "Dictionaries don't have item positions. Remove an entry by its key.",
+                         'For example:  remove "Ann" from ages')
+                return
+            self.check_key(s.value, tt)
+            s.dict_ty = tt
+            return
         if not isinstance(tt, ListType):
             self.err(s.target, f"`remove` needs a list, but this is a {tt.show()}.")
             return
@@ -658,6 +701,11 @@ class Checker:
     def stmt_ListOp(self, s: N.ListOp):
         tt = self.check_target(s.target, "change")
         if tt is None:
+            return
+        if isinstance(tt, DictType):
+            self.err(s, f"A dictionary keeps things in the order they were added, so it can't be "
+                        f"{'sorted' if s.op == 'sort' else 'reversed'}.",
+                     f"{s.op.capitalize()} a list of its keys instead:  let names = keys(ages)")
             return
         if not isinstance(tt, ListType):
             self.err(s.target, f"`{s.op}` needs a list, but this is a {tt.show()}.")
@@ -711,6 +759,9 @@ class Checker:
         t = m(e, expected)
         if t is UNKNOWN:
             t = None      # something already reported; callers stay quiet about None
+        if isinstance(deref(t), Hole) and expected is not None and not isinstance(deref(expected), Hole):
+            same(t, expected)            # a not-yet-known type takes the type that's needed here
+        t = deref(t)
         e.ty = t
         return t
 
@@ -756,6 +807,45 @@ class Checker:
         for i, it in enumerate(e.items):
             e.items[i] = self.coerce(it, elem, "every item in this list")
         return ListType(elem)
+
+    def expr_DictLit(self, e: N.DictLit, exp):
+        if isinstance(exp, DictType):
+            kexp = None if isinstance(exp.key, Hole) else exp.key
+            vexp = None if isinstance(exp.value, Hole) else exp.value
+        else:
+            kexp = vexp = None
+        if not e.keys:
+            if isinstance(exp, DictType):
+                return exp
+            k, v = Hole(e), Hole(e)           # worked out later from how it's used
+            self.holes += [k, v]
+            return DictType(k, v)
+        kts = [self.check_expr(k, kexp) for k in e.keys]
+        vts = [self.check_expr(v, vexp) for v in e.values]
+        if any(t is None for t in kts + vts):
+            return None
+        if NOTHING in kts + vts:
+            self.err(e, "Something in this dictionary doesn't give back a value.")
+            return None
+        kt = kexp or kts[0]
+        if not self.check_key_type(e.keys[0], kt):
+            return None
+        vt = vexp or vts[0]
+        if vexp is None and all(t.is_numeric for t in vts) and DECIMAL in vts:
+            vt = DECIMAL
+        seen = set()
+        for i, k in enumerate(e.keys):
+            e.keys[i] = self.coerce(k, kt, "every key in this dictionary")
+            fixed = isinstance(k, N.IntLit) or (isinstance(k, N.TextLit) and all(isinstance(p, str) for p in k.parts))
+            if fixed:
+                lk = (type(k).__name__, self.literal_key(k))
+                if lk in seen:
+                    self.err(k, "This key appears twice in the dictionary.",
+                             "Each key can only be in a dictionary once.", "FB205")
+                seen.add(lk)
+        for i, v in enumerate(e.values):
+            e.values[i] = self.coerce(v, vt, "every value in this dictionary")
+        return DictType(kt, vt)
 
     def expr_Name(self, e: N.Name, exp):
         t = self.lookup(e.name)
@@ -839,11 +929,23 @@ class Checker:
         if isinstance(ot, ListType) and e.name in ("length", "size", "count"):
             self.err(e, "Lists don't have fields.", "To count the items, use:  length of my_list")
             return None
+        if isinstance(ot, DictType):
+            if e.name in ("keys", "values"):
+                self.err(e, "Dictionaries don't have fields.", f"Use the function instead:  {e.name}(...)")
+            elif e.name in ("length", "size", "count"):
+                self.err(e, "Dictionaries don't have fields.", "To count the entries, use:  length of my_dictionary")
+            else:
+                self.err(e, "Dictionaries don't have fields. Look a value up with [ ] and its key.",
+                         f'For example:  my_dictionary["{e.name}"]')
+            return None
         self.err(e, f"A {ot.show()} doesn't have fields, so '.{e.name}' doesn't work here.")
         return None
 
     def expr_Index(self, e: N.Index, exp):
         ot = self.check_expr(e.obj)
+        if isinstance(ot, DictType):
+            self.check_key(e.index, ot)
+            return ot.value
         self.check_expr(e.index, NUMBER)
         if e.index.ty is not None and e.index.ty is not NUMBER:
             self.err(e.index, f"A position in a list must be a whole Number, but this is a {e.index.ty.show()}.",
@@ -859,8 +961,8 @@ class Checker:
 
     def expr_Length(self, e: N.Length, exp):
         t = self.check_expr(e.operand)
-        if t is not None and not (isinstance(t, ListType) or t is TEXT):
-            self.err(e, f"`length of` works on lists and text, but this is a {t.show()}.")
+        if t is not None and not (isinstance(t, (ListType, DictType)) or t is TEXT):
+            self.err(e, f"`length of` works on lists, dictionaries and text, but this is a {t.show()}.")
         return NUMBER
 
     def expr_Ask(self, e: N.Ask, exp):
@@ -897,10 +999,38 @@ class Checker:
                              "Compare it first, like:  x is 5 and y is 6")
             return BOOLEAN
         lt = self.check_expr(e.left)
+        if isinstance(lt, Hole) and op not in ("has", "contains"):
+            rt = self.check_expr(e.right)
+            if rt is not None:
+                same(lt, rt)              # `x + 1` with x not known yet: x is a Number
+            lt = deref(lt)
+            e.left.ty = lt
+            if isinstance(lt, Hole):
+                return BOOLEAN if op in ("==", "!=", "<", ">", "<=", ">=") else None
+            return self.binary_types(e, op, lt, rt)
+        if op in ("has", "contains") and isinstance(lt, DictType):
+            self.check_key(e.right, lt)
+            e.op = "has"
+            return BOOLEAN
+        if op == "has":
+            self.check_expr(e.right)
+            if lt is not None:
+                self.err(e, f"`has` looks for a key in a dictionary, but this is a {lt.show()}.",
+                         "For lists and text, use `contains`, like:  if names contains \"Ann\"")
+            return BOOLEAN
         if isinstance(lt, ListType):
             rt = self.check_expr(e.right, lt.elem if op == "contains" else lt)
+        elif isinstance(lt, DictType):
+            rt = self.check_expr(e.right, lt)
         else:
-            rt = self.check_expr(e.right)
+            rt = self.check_expr(e.right, lt if lt is not None and lt.is_numeric else None)
+        if isinstance(rt, Hole) and lt is not None:
+            same(rt, lt)
+            rt = deref(rt)
+            e.right.ty = rt
+        return self.binary_types(e, op, lt, rt)
+
+    def binary_types(self, e: N.Binary, op: str, lt, rt):
         if lt is None or rt is None:
             return BOOLEAN if op in ("==", "!=", "<", ">", "<=", ">=", "contains") else lt or rt
         if NOTHING in (lt, rt):
@@ -964,7 +1094,7 @@ class Checker:
                 if rt is not TEXT:
                     self.err(e.right, f"Text can only contain Text, but this is a {rt.show()}.")
                 return BOOLEAN
-            self.err(e, f"`contains` works on lists and text, but this is a {lt.show()}.")
+            self.err(e, f"`contains` works on lists, dictionaries and text, but this is a {lt.show()}.")
             return BOOLEAN
         raise AssertionError(op)
 
@@ -1197,6 +1327,11 @@ class Checker:
             if ts[1] is not NUMBER:
                 bad(1, "a whole Number of decimal places")
             return TEXT
+        if name in ("keys", "values"):
+            if not isinstance(ts[0], DictType):
+                bad(0, "a dictionary")
+                return None
+            return ListType(ts[0].key if name == "keys" else ts[0].value)
         if name == "join":
             if not same(ts[0], ListType(TEXT)):
                 bad(0, "a list of Text")

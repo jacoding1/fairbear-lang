@@ -22,7 +22,7 @@ KEYWORDS = {
     "as", "from", "ask", "use",
 }
 
-OPERATORS = ["->", "<=", ">=", "==", "!=", "(", ")", "[", "]", ",", ".", ":",
+OPERATORS = ["->", "<=", ">=", "==", "!=", "(", ")", "[", "]", "{", "}", ",", ".", ":",
              "+", "-", "*", "/", "<", ">", "=", "%"]
 
 SMART_QUOTES = {"\u201c": '"', "\u201d": '"', "\u2018": "'", "\u2019": "'"}
@@ -127,17 +127,15 @@ class Lexer:
                 if self.src.startswith(op, self.pos):
                     line, col = self.line, self.col
                     self.advance(len(op))
-                    if op in "([":
+                    if op in "([{":
                         self.depth += 1
-                    elif op in ")]":
+                    elif op in ")]}":
                         self.depth = max(0, self.depth - 1)
                     self.add("OP", op, line, col, len(op))
                     matched = True
                     break
             if matched:
                 continue
-            if ch in "{}":
-                self.error(f"A '{ch}' can only be used inside text, like \"Hello {{name}}\".")
             if ch == ";":
                 self.error("Fairbear doesn't need semicolons.",
                            "Just put each instruction on its own line.")
@@ -279,12 +277,12 @@ class Lexer:
                     in_str = None
             elif ch in "\"'":
                 in_str = ch
-            elif ch in "([":
-                depth += 1
-            elif ch in ")]":
-                depth -= 1
             elif ch == "}" and depth <= 0:
                 break
+            elif ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
             self.advance()
         inner = self.src[start:self.pos]
         inner_line, inner_col = line, col + 1

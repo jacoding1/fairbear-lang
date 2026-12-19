@@ -1,0 +1,17 @@
+{"Ann": 9, "Bo": 11}
+9
+{"Ann": 10, "Bo": 11, "Cy": 7}
+3
+true
+false
+{"Ann": 10, "Cy": 7}
+Ann is 10
+Cy is 7
+["Ann", "Cy"]
+[10, 7]
+10 1
+{"the": 3, "cat": 1, "and": 2, "hat": 1, "bat": 1}
+{1: ["x", "o"]}
+true
+true
+{"Ann": 1.5, "Bo": 2}

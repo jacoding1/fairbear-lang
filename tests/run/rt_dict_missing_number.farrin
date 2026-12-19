@@ -1,0 +1,3 @@
+let medals = {1: "gold", 2: "silver"}
+print medals[1]
+print medals[3]

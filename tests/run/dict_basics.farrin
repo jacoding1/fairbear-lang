@@ -1,0 +1,34 @@
+let ages = {"Ann": 9, "Bo": 11}
+print ages
+print ages["Ann"]
+set ages["Cy"] to 7
+set ages["Ann"] to 10
+print ages
+print length of ages
+print ages has "Bo"
+print ages has "Dan"
+remove "Bo" from ages
+remove "nobody" from ages
+print ages
+for each name in ages:
+    print "{name} is {ages[name]}"
+print keys(ages)
+print values(ages)
+let copy = ages
+set copy["Ann"] to 1
+print "{ages["Ann"]} {copy["Ann"]}"
+let words = {}
+for each w in split("the cat and the hat and the bat", " "):
+    if words has w:
+        increase words[w] by 1
+    else:
+        set words[w] to 1
+print words
+let board be a dictionary of Number to list of Text
+set board[1] to ["x"]
+add "o" to board[1]
+print board
+print {"a": 1} is {"a": 1}
+print {"a": 1, "b": 2} is {"b": 2, "a": 1}
+let scores = {"Ann": 1.5, "Bo": 2}
+print scores

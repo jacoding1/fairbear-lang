@@ -68,7 +68,8 @@ function grow(xs as list of Number, n as Number) -> list of Number:
 
 '''
 
-TYPES = ["N", "T", "LN", "LT", "P", "O", "LP"]
+TYPES = ["N", "T", "LN", "LT", "P", "O", "LP", "D"]   # D = dictionary of Text to list of Number
+KEYS = ['"p"', '"q"', '"rr"', '""', '"é"', '"k1"', '"k2"']
 
 
 class Gen:
@@ -106,11 +107,12 @@ class Gen:
                     lambda: f"({self.expr('N', d + 1)} * {self.small()})" if deep else "6",
                     lambda: f"{self.expr('P', d + 1)}.a" if deep else "7",
                     lambda: f"(length of ({self.expr('T', d + 1)}))" if deep else "8",
-                    lambda: f"random number from 1 to {r.randint(1, 9)}"]
+                    lambda: f"random number from 1 to {r.randint(1, 9)}",
+                    lambda: f"(length of ({self.expr('D', d + 1)}))" if deep else "9"]
         elif t == "T":
             opts = [lambda: r.choice(['"x"', '"hi"', '""', '"a,b"', '"ünï"']),
                     lambda: f"{self.expr('T', d + 1)} + {r.choice(['\"y\"', '\"é\"', '\"\"'])}" if deep else '"y"',
-                    lambda: f'"<{{{self.expr(r.choice(TYPES), d + 1)}}}>"' if deep else '"z"',
+                    lambda: f'"<{{ {self.expr(r.choice(TYPES), d + 1)} }}>"' if deep else '"z"',
                     lambda: f"join({self.expr('LT', d + 1)}, \"-\")" if deep else '"j"',
                     lambda: f"{self.expr('P', d + 1)}.tag" if deep else '"t"',
                     lambda: f"describe({self.expr('O', d + 1)})" if deep else '"d"',
@@ -124,7 +126,8 @@ class Gen:
         elif t == "LT":
             opts = [lambda: "[" + ", ".join(r.choice(['"p"', '"q"', '"rr"']) for _ in range(r.randint(1, 3))) + "]",
                     lambda: f"split({self.expr('T', d + 1)}, \",\")" if deep else '["s"]',
-                    lambda: f"{self.expr('LT', d + 1)} + [\"c\"]" if deep else '["c"]']
+                    lambda: f"{self.expr('LT', d + 1)} + [\"c\"]" if deep else '["c"]',
+                    lambda: f"keys({self.expr('D', d + 1)})" if deep else '["k"]']
         elif t == "P":
             opts = [lambda: f"Pair({self.expr('N', d + 1)}, {self.expr('LN', d + 1)}, {self.expr('T', d + 1)})" if deep
                     else 'Pair(1, [1], "p")',
@@ -134,6 +137,11 @@ class Gen:
                     lambda: f"Two({self.expr('T', d + 1)}, {self.expr('N', d + 1)})" if deep else "Empty",
                     lambda: f"Nest({self.expr('P', d + 1)})" if deep else "Opt.Empty",
                     lambda: "Empty"]
+        elif t == "D":
+            def lit():
+                ks = r.sample(KEYS, r.randint(1, 3))
+                return "{" + ", ".join(f"{k}: {self.expr('LN', d + 1) if deep else '[1]'}" for k in ks) + "}"
+            opts = [lit]
         else:  # LP
             opts = [lambda: "[" + ", ".join(self.expr("P", d + 1) for _ in range(r.randint(1, 2))) + "]" if deep
                     else "[Pair()]"]
@@ -189,9 +197,9 @@ class Gen:
                 self.emit("else:")
                 self.block(depth)
         elif k == 12 and depth < 3:
-            src = r.choice(["LN", "LT", "LP", "T"])
+            src = r.choice(["LN", "LT", "LP", "T", "D"])
             v = self.name()
-            et = {"LN": "N", "LT": "T", "LP": "P", "T": "T"}[src]
+            et = {"LN": "N", "LT": "T", "LP": "P", "T": "T", "D": "T"}[src]
             self.emit(f"for each {v} in {self.expr(src)}:")
             self.vars[et].append(v)
             self.loop += 1
@@ -220,6 +228,22 @@ class Gen:
             self.emit("otherwise:")
             self.block(depth)
             self.ind -= 1
+        elif k == 15 and self.vars["D"]:
+            dv, key = self.pick("D"), r.choice(KEYS)
+            c = r.randint(0, 5)
+            if c == 0:
+                self.emit(f"set {dv}[{key}] to {self.expr('LN')}")
+            elif c == 1:
+                self.emit(f"remove {key} from {dv}")
+            elif c == 2:
+                self.emit(f"print {dv} has {key}")
+            else:
+                self.emit(f"if {dv} has {key}:")
+                self.ind += 1
+                self.emit(r.choice([f"add {self.expr('N')} to {dv}[{key}]", f"print {dv}[{key}]",
+                                    f"set {dv}[{key}] to {dv}[{key}] + [{self.small()}]",
+                                    f"print values({dv})"]))
+                self.ind -= 1
         elif k == 15:
             self.emit(f"print {self.expr(r.choice(TYPES))}")
         elif k == 16 and self.loop:

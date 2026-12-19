@@ -24,7 +24,7 @@ from . import nodes as N
 from .diagnostics import FairbearRuntimeError
 from . import graphics as G
 from .checker import GFX_BUILTINS
-from .types import BOOLEAN, DECIMAL, NUMBER, TEXT, EnumType, ListType, StructType, Type
+from .types import BOOLEAN, DECIMAL, NUMBER, TEXT, DictType, EnumType, ListType, StructType, Type
 
 GFX_NAMES = set(GFX_BUILTINS)
 
@@ -44,6 +44,17 @@ class FbList:
 
     def __eq__(self, other):
         return isinstance(other, FbList) and self.items == other.items
+
+
+class FbDict:
+    """A dictionary. `items` is a Python dict, which keeps the order keys were added."""
+    __slots__ = ("items",)
+
+    def __init__(self, items):
+        self.items = items
+
+    def __eq__(self, other):
+        return isinstance(other, FbDict) and self.items == other.items
 
 
 class FbRecord:
@@ -74,6 +85,8 @@ def store(v):
     """Copy-on-store: give the new owner its own top-level container."""
     if isinstance(v, FbList):
         return FbList(list(v.items))
+    if isinstance(v, FbDict):
+        return FbDict(dict(v.items))
     if isinstance(v, FbRecord):
         return FbRecord(v.type, list(v.fields))
     return v
@@ -124,6 +137,8 @@ def fmt(v, nested: bool = False) -> str:
         return quote_text(v) if nested else v
     if isinstance(v, FbList):
         return "[" + ", ".join(fmt(x, True) for x in v.items) + "]"
+    if isinstance(v, FbDict):
+        return "{" + ", ".join(f"{fmt(k, True)}: {fmt(x, True)}" for k, x in v.items.items()) + "}"
     if isinstance(v, FbRecord):
         inner = ", ".join(f"{n}: {fmt(x, True)}" for n, x in zip(v.type.fields, v.fields))
         return f"{v.type.name}({inner})"
@@ -295,6 +310,8 @@ class Interpreter:
             return False
         if isinstance(t, ListType):
             return FbList([])
+        if isinstance(t, DictType):
+            return FbDict({})
         if isinstance(t, StructType):
             return FbRecord(t, [self.default(ft) for ft in t.field_types])
         if isinstance(t, EnumType):
@@ -346,18 +363,26 @@ class Interpreter:
         if isinstance(target, N.Name):
             f[target.name] = value
             return
-        cont, key = self.place(target, f)
+        cont, key = self.place(target, f, create=True)
         cont[key] = value
 
-    def place(self, t, f):
-        """Find (container, key) for a field/list item, copying nested levels so
-        that changing them can never affect a different variable."""
+    def place(self, t, f, create=False):
+        """Find (container, key) for a field/list item/dictionary entry, copying nested
+        levels so that changing them can never affect a different variable.
+        `create`: a missing dictionary key may be added (only when it is being set)."""
         if isinstance(t, N.Field):
             obj = self.owned(t.obj, f)
             return obj.fields, t.index
         obj = self.owned(t.obj, f)
         idx = self.eval(t.index, f)
+        if isinstance(obj, FbDict):
+            if not create and idx not in obj.items:
+                self.missing_key(t, idx)
+            return obj.items, idx
         return obj.items, self.list_pos(t, idx, len(obj.items))
+
+    def missing_key(self, node, key):
+        self.fail(node, f"There is no {fmt(key, True)} in this dictionary.")
 
     def owned(self, t, f):
         if isinstance(t, N.Name):
@@ -436,7 +461,7 @@ class Interpreter:
 
     def s_ForEach(self, s: N.ForEach, f):
         it = self.eval(s.iterable, f)
-        items = list(it) if isinstance(it, str) else list(it.items)
+        items = list(it) if isinstance(it, str) else list(it.items)   # a dictionary gives its keys
         for x in items:
             f[s.var] = store(x)
             if not self.loop_body(s.body, f):
@@ -485,6 +510,9 @@ class Interpreter:
             return
         value = self.eval(s.value, f)
         lst = self.target_value(s.target, f)
+        if isinstance(lst, FbDict):
+            lst.items.pop(value, None)
+            return
         for i, x in enumerate(lst.items):
             if x == value:
                 del lst.items[i]
@@ -518,6 +546,13 @@ class Interpreter:
     def e_ListLit(self, e: N.ListLit, f):
         return FbList([store(self.eval(x, f)) for x in e.items])
 
+    def e_DictLit(self, e: N.DictLit, f):
+        d = {}
+        for k, v in zip(e.keys, e.values):
+            key = self.eval(k, f)
+            d[key] = store(self.eval(v, f))
+        return FbDict(d)
+
     def e_Name(self, e: N.Name, f):
         if e.kind == "var":
             return f[e.name]
@@ -544,6 +579,10 @@ class Interpreter:
                     self.fail(e, f"There is no letter {idx}. Positions start at 1, so the first letter is letter 1.")
                 self.fail(e, f"You asked for letter {idx}, but the text only has {n} letter{'s' if n != 1 else ''}.")
             return obj[idx - 1]
+        if isinstance(obj, FbDict):
+            if idx not in obj.items:
+                self.missing_key(e, idx)
+            return obj.items[idx]
         return obj.items[self.list_pos(e, idx, len(obj.items))]
 
     def e_Length(self, e: N.Length, f):
@@ -638,6 +677,8 @@ class Interpreter:
             if isinstance(a, str):
                 return b in a
             return any(x == b for x in a.items)
+        if op == "has":
+            return b in a.items
         raise AssertionError(op)
 
     def e_Call(self, e: N.Call, f):
@@ -859,6 +900,10 @@ class Interpreter:
             return FbList(text.split(sep))
         if name == "join":
             return args[1].join(args[0].items)
+        if name == "keys":
+            return FbList(list(args[0].items.keys()))
+        if name == "values":
+            return FbList(list(args[0].items.values()))
         if name == "decimals":
             d, places = args
             if places < 0 or places > 20:

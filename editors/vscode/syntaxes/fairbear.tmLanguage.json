@@ -97,11 +97,11 @@
     },
     "keyword-declaration": {
       "name": "storage.type.fairbear",
-      "match": "\\b(let|set|be|as|gives|function|structure|enum|list of)\\b|(?<=\\bbe\\s)(a|an)\\b"
+      "match": "\\b(let|set|be|as|gives|function|structure|enum|list of|dictionary of)\\b|(?<=\\bbe\\s)(a|an)\\b"
     },
     "keyword-operator": {
       "name": "keyword.operator.word.fairbear",
-      "match": "\\bis(\\s+not)?(\\s+(equal to|less than|greater than|at least|at most|more than|bigger than|smaller than|fewer than)(\\s+or equal to)?)?\\b|\\b(and|or|not|plus|minus|times|divided by|mod|contains)\\b"
+      "match": "\\bis(\\s+not)?(\\s+(equal to|less than|greater than|at least|at most|more than|bigger than|smaller than|fewer than)(\\s+or equal to)?)?\\b|\\b(and|or|not|plus|minus|times|divided by|mod|contains|has)\\b"
     },
     "builtin-statement": {
       "name": "support.function.builtin.fairbear",
@@ -117,7 +117,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.fairbear",
-          "match": "\\b(round|floor|ceiling|abs|sqrt|min|max|power|to_number|to_decimal|to_text|uppercase|lowercase|trim|split|join|decimals|window|background|circle|rectangle|line|triangle|write|next_frame|key_down|key_pressed|mouse_x|mouse_y|mouse_down|mouse_clicked|beep|play_note|wait|rgb|distance)(?=\\s*\\()"
+          "match": "\\b(round|floor|ceiling|abs|sqrt|min|max|power|to_number|to_decimal|to_text|uppercase|lowercase|trim|split|join|decimals|window|background|circle|rectangle|line|triangle|write|next_frame|key_down|key_pressed|mouse_x|mouse_y|mouse_down|mouse_clicked|beep|play_note|wait|rgb|distance|keys|values)(?=\\s*\\()"
         },
         {
           "name": "entity.name.function.call.fairbear",

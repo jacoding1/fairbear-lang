@@ -186,6 +186,43 @@ Asking for an item that doesn't exist stops with a message like
 **Copies are copies.** After `let b = a`, changing `b` never changes `a`.
 The same goes for lists passed into functions, and for structures.
 
+## 9b. Dictionaries: look things up by name
+
+A dictionary pairs each **key** with a **value**, like a real dictionary pairs
+a word with its meaning.
+
+```fairbear
+let ages = {"Ann": 9, "Bo": 11}
+print ages["Ann"]              # 9
+set ages["Cy"] to 7            # add a new entry (or change one)
+increase ages["Bo"] by 1
+if ages has "Bo":
+    remove "Bo" from ages
+print length of ages           # 2
+for each name in ages:         # in the order they were added
+    print "{name} is {ages[name]}"
+print keys(ages)               # ["Ann", "Cy"]
+print values(ages)             # [9, 7]
+
+let prices be a dictionary of Text to Decimal    # an empty one, with its type
+```
+
+Keys are Text or whole Numbers. Looking up a key that isn't there stops with
+`There is no "Dan" in this dictionary.`, so check with `has` first. Like
+lists, copies are copies.
+
+Counting things is a classic use:
+
+```fairbear
+let counts = {}
+for each word in split("the cat and the hat", " "):
+    if counts has word:
+        increase counts[word] by 1
+    else:
+        set counts[word] to 1
+print counts        # {"the": 2, "cat": 1, "and": 1, "hat": 1}
+```
+
 ## 10. Functions
 
 ```fairbear
@@ -278,6 +315,7 @@ match ask "Continue?":
 | `uppercase(t)`, `lowercase(t)`, `trim(t)` | changed text |
 | `split(text, ",")` | a list of Text |
 | `join(list, ", ")` | one Text |
+| `keys(d)`, `values(d)` | a list of a dictionary's keys / values |
 | `rgb(r, g, b)` | a color as Text, like `"#ff8800"` |
 | `decimals(x, 2)` | Text with exactly 2 decimal places: `decimals(3.5, 2)` is `"3.50"` (halves round up, like `round`) |
 | `random number from 1 to 6` | a random whole Number |
