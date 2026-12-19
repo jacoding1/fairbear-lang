@@ -270,9 +270,54 @@ class EndProgram(Exception):
     pass
 
 
+class ProgramExit(Exception):
+    """exit(code): end the whole program right away (never caught by `try`)."""
+    def __init__(self, code: int):
+        self.code = code
+
+
+# ------------------------------------------------------------ files / time --
+def read_text_file(path: str):
+    """The text of a file, or an error message. Mirrors fb_read_file() in the C runtime:
+    UTF-8 only, a leading BOM is dropped, Windows line endings become plain new lines."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except FileNotFoundError:
+        return None, f"I couldn't find the file {quote_text(path)}."
+    except OSError:
+        return None, f"I couldn't read the file {quote_text(path)}."
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None, f"The file {quote_text(path)} isn't plain text (UTF-8)."
+    return text.replace("\r\n", "\n"), None
+
+
+def split_lines(text: str):
+    if text == "":
+        return []
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def fake_now():
+    """FAIRBEAR_NOW="2026-12-19 14:05:09" pins the clock (for tests)."""
+    s = os.environ.get("FAIRBEAR_NOW", "")
+    if len(s) == 19 and s[4] == "-" and s[10] == " ":
+        return s[:10], s[11:]
+    return None
+
+
 class Interpreter:
-    def __init__(self, prog: N.Program, out=None, inp=None):
+    def __init__(self, prog: N.Program, out=None, inp=None, args=None):
         self.prog = prog
+        self.args = list(args or [])
+        self.started = time.perf_counter()
         self.out = out or sys.stdout
         self.inp = inp or sys.stdin
         self.funcs = {f.name: f for f in prog.functions}
@@ -921,6 +966,34 @@ class Interpreter:
             return FbList(text.split(sep))
         if name == "join":
             return args[1].join(args[0].items)
+        if name in ("read_file", "read_lines"):
+            text, problem = read_text_file(args[0])
+            if problem:
+                self.fail(e, problem)
+            return text if name == "read_file" else FbList(split_lines(text))
+        if name in ("write_file", "append_to_file"):
+            try:
+                with open(args[0], "wb" if name == "write_file" else "ab") as fh:
+                    fh.write(args[1].encode("utf-8", "surrogatepass"))
+            except OSError:
+                self.fail(e, f"I couldn't write to the file {quote_text(args[0])}.")
+            return None
+        if name == "file_exists":
+            return os.path.isfile(args[0])
+        if name == "arguments":
+            return FbList(list(self.args))
+        if name in ("today", "time_now"):
+            fixed = fake_now()
+            if fixed:
+                return fixed[0] if name == "today" else fixed[1]
+            return time.strftime("%Y-%m-%d" if name == "today" else "%H:%M:%S", time.localtime())
+        if name == "timer":
+            return float(time.perf_counter() - self.started)
+        if name == "exit":
+            if args[0] < 0 or args[0] > 255:
+                self.fail(e, f"exit(...) needs a code from 0 to 255, not {args[0]}.")
+            self.out.flush()
+            raise ProgramExit(args[0])
         if name == "keys":
             return FbList(list(args[0].items.keys()))
         if name == "values":
@@ -933,9 +1006,9 @@ class Interpreter:
         raise AssertionError(name)
 
 
-def run_program(prog: N.Program, out=None, inp=None):
+def run_program(prog: N.Program, out=None, inp=None, args=None):
     """Run in a thread with a big stack so deep (but finite) recursion works."""
-    interp = Interpreter(prog, out, inp)
+    interp = Interpreter(prog, out, inp, args)
     result = {}
 
     def target():

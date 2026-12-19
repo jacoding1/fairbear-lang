@@ -1,0 +1,55 @@
+# Files, arguments and the clock. Runs in a scratch folder made by the test.
+let folder = "build/file_test"
+let path = folder + "/notes.txt"
+write_file(path, "first line\nsecond line\n")
+append_to_file(path, "third, with ünïcødé ✓\n")
+print read_file(path)
+let lines = read_lines(path)
+print length of lines
+print lines[3]
+print file_exists(path)
+print file_exists(folder + "/nope.txt")
+print file_exists(folder)
+write_file(folder + "/number.txt", 42)
+print to_number(read_file(folder + "/number.txt")) + 1
+write_file(folder + "/empty.txt", "")
+print read_lines(folder + "/empty.txt")
+print length of read_file(folder + "/empty.txt")
+
+# Windows Notepad files: an invisible BOM at the start and \r\n line endings
+print read_lines("tests/run/files_notepad.txt")
+print length of read_file("tests/run/files_notepad.txt")
+
+try:
+    print read_file(folder + "/missing.txt")
+if it fails:
+    print the problem
+try:
+    print read_file("tests/run/files_not_utf8.bin")
+if it fails:
+    print the problem
+try:
+    print read_file(folder)
+if it fails:
+    print the problem
+try:
+    write_file(folder + "/no/such/dir/x.txt", "x")
+if it fails:
+    print the problem
+
+print arguments()
+print "{today()} at {time_now()}"
+let t = timer()
+print t >= 0 and t < 60
+
+# keep a high score between runs
+let score_file = folder + "/best.txt"
+write_file(score_file, "")
+let best = 0
+if file_exists(score_file) and read_file(score_file) is not "":
+    set best to to_number(read_file(score_file))
+if 77 > best:
+    write_file(score_file, 77)
+print "best: {read_file(score_file)}"
+exit(0)
+print "never"

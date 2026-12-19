@@ -339,6 +339,32 @@ if it fails:
 There is no way to ignore a problem silently: every `try:` must say what to do
 `if it fails:`.
 
+## 12c. Files, arguments and time
+
+```fairbear
+write_file("notes.txt", "Shopping:\n")          # replaces what was there
+append_to_file("notes.txt", "milk\n")           # adds to the end
+print read_file("notes.txt")                    # everything, as Text
+for each line in read_lines("notes.txt"):       # one line at a time
+    print "- {line}"
+if file_exists("save.txt"):
+    print "Welcome back!"
+```
+
+* Files are plain text (UTF-8). Files saved by Windows Notepad work too:
+  Fairbear removes its invisible start marker and `\r\n` line endings.
+* File names are relative to the folder you run the program from.
+* A missing file is a problem you can catch with `try:`, like
+  `I couldn't find the file "save.txt".`
+
+| | |
+|---|---|
+| `arguments()` | the words typed after the program: `fairbear run greet.farrin Ann Bo` gives `["Ann", "Bo"]` |
+| `today()` | the date, like `"2026-12-19"` |
+| `time_now()` | the time, like `"14:05:09"` |
+| `timer()` | seconds since the program started (a Decimal), for timing things |
+| `exit(code)` | end the program right away; `0` means success, `1` to `255` mean something went wrong |
+
 ## 13. Built-in functions
 
 | Function | Gives back |

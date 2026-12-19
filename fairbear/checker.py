@@ -35,6 +35,16 @@ BUILTINS = {
     "split": "split(text, separator) cuts text into a list of Text",
     "join": "join(list, separator) glues a list of Text together",
     "decimals": "decimals(x, places) shows a number with exactly that many decimal places: decimals(3.5, 2) is \"3.50\"",
+    "read_file": "read_file(\"notes.txt\") gives everything in a file, as Text",
+    "read_lines": "read_lines(\"notes.txt\") gives a list of the file's lines",
+    "write_file": "write_file(\"notes.txt\", text) replaces what's in the file with the text",
+    "append_to_file": "append_to_file(\"log.txt\", text) adds the text to the end of the file",
+    "file_exists": "file_exists(\"save.txt\") is true when the file is there",
+    "arguments": "arguments() gives a list of the words typed after the program's name",
+    "today": "today() gives the date, like \"2026-12-19\"",
+    "time_now": "time_now() gives the time of day, like \"14:05:09\"",
+    "timer": "timer() gives the seconds since the program started, as a Decimal",
+    "exit": "exit(code) ends the program right away; 0 means everything went well",
     "keys": "keys(dictionary) gives a list of its keys, in the order they were added",
     "values": "values(dictionary) gives a list of its values, in the order they were added",
 }
@@ -43,6 +53,14 @@ TYPE_HINTS = {
     "string": "Text", "str": "Text", "int": "Number", "integer": "Number",
     "float": "Decimal", "double": "Decimal", "bool": "Boolean", "boolean": "Boolean",
     "number": "Number", "decimal": "Decimal", "text": "Text",
+}
+
+# Files and the system: argument kinds (T = Text, a = anything, shown as Text, N = whole Number)
+SYS_BUILTINS = {
+    "read_file": (["T"], "Text"), "read_lines": (["T"], "list of Text"),
+    "write_file": (["T", "a"], "Nothing"), "append_to_file": (["T", "a"], "Nothing"),
+    "file_exists": (["T"], "Boolean"), "arguments": ([], "list of Text"),
+    "today": ([], "Text"), "time_now": ([], "Text"), "timer": ([], "Decimal"), "exit": (["N"], "Nothing"),
 }
 
 # Graphics & sound built-ins: argument kinds and result type.
@@ -102,6 +120,7 @@ class Checker:
         self.uses_gfx = self.uses_window = self.uses_sound = False
         self.holes: List[Hole] = []        # types still to be worked out, like the items of `[]`
         self.fails_depth = 0               # inside `if it fails:`, where `the problem` exists
+        self.uses_args = False
 
     # --------------------------------------------------------- reporting
     def err(self, node, msg: str, hint: str = None, code: str = "FB200", length: int = 1):
@@ -197,6 +216,7 @@ class Checker:
         prog.uses_gfx = self.uses_gfx
         prog.uses_window = self.uses_window
         prog.uses_sound = self.uses_sound
+        prog.uses_args = self.uses_args
         return prog
 
     def type_name_taken(self, name: str, node) -> bool:
@@ -1272,9 +1292,41 @@ class Checker:
         e.builtin = name
         return rtype
 
+    def sys_call(self, e: N.Call, name: str):
+        kinds, ret = SYS_BUILTINS[name]
+        rtype = {"Nothing": NOTHING, "Boolean": BOOLEAN, "Text": TEXT, "Decimal": DECIMAL,
+                 "list of Text": ListType(TEXT)}[ret]
+        e.kind = "builtin"
+        e.builtin = name
+        if len(e.args) != len(kinds):
+            self.err(e, f"'{name}' needs {len(kinds)} input(s), but got {len(e.args)}.", BUILTINS[name],
+                     "FB250", len(name))
+            for a in e.args:
+                self.check_expr(a)
+            return rtype
+        for i, (a, kind) in enumerate(zip(e.args, kinds)):
+            t = self.check_expr(a, TEXT if kind == "T" else NUMBER if kind == "N" else None)
+            if t is None:
+                continue
+            if kind == "a":
+                if t is NOTHING:
+                    self.err(a, "This doesn't give back a value.")
+                else:
+                    e.args[i] = self.to_text(a)
+            elif kind == "T" and t is not TEXT:
+                self.err(a, f"'{name}' needs Text here, like \"notes.txt\", but this is a {t.show()}.",
+                         BUILTINS[name], "FB253")
+            elif kind == "N" and t is not NUMBER:
+                self.err(a, f"'{name}' needs a whole Number here, but this is a {t.show()}.", BUILTINS[name], "FB253")
+        if name == "arguments":
+            self.uses_args = True
+        return rtype
+
     def builtin_call(self, e: N.Call, name: str):
         if name in GFX_BUILTINS:
             return self.gfx_call(e, name)
+        if name in SYS_BUILTINS:
+            return self.sys_call(e, name)
         e.kind = "builtin"
         e.builtin = name
         arity = {"min": 2, "max": 2, "power": 2, "split": 2, "join": 2, "decimals": 2}.get(name, 1)

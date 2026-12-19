@@ -33,7 +33,7 @@ Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
    `let ages = {"Ann": 9, "Bo": 11}`, `ages["Ann"]`, `if ages has "Ann"`, `for each name in ages`.
 3. ✅ **Handling problems:** `try:` … `if it fails:` with `the problem` explaining what went wrong,
    and `fail "message"` to report your own. Every runtime error can be caught.
-4. 📋 **Files and the system:** `read_file`, `write_file`, `append_to_file`, `file_exists`,
+4. ✅ **Files and the system:** `read_file`, `write_file`, `append_to_file`, `file_exists`,
    command-line `arguments`, `exit with code`, the date and time.
 5. 📋 **Text toolkit:** `replace`, `find`, `starts_with`, `ends_with`, a piece of a text, characters,
    and the position in a `for each` loop.

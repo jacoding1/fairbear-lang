@@ -1195,12 +1195,220 @@ static void fb_enter(const char *name, int line) {
         fb_fail(line, "Functions called each other more than %d times deep. Does '%s' keep calling itself without stopping?", FB_MAX_DEPTH, name);
 }
 
+
+/* ------------------------------------------------------ files / system */
+#include <errno.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <shellapi.h>
+#if defined(_MSC_VER)
+#pragma comment(lib, "shell32.lib")
+#endif
+static wchar_t *fb_wide(const char *s) {           /* UTF-8 -> UTF-16 for Windows file APIs */
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    wchar_t *w = (wchar_t *)fb_xmalloc(sizeof(wchar_t) * (size_t)(n > 0 ? n : 1));
+    if (n <= 0 || !MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n)) w[0] = 0;
+    return w;
+}
+#endif
+
+/* Text values may contain a zero byte, which can never be part of a real file name. */
+static int fb_path_ok(FbValue path) { return memchr(FB_TEXT(path)->data, 0, (size_t)FB_TEXT(path)->len) == NULL; }
+
+static FILE *fb_fopen(FbValue path, const char *mode) {
+    if (!fb_path_ok(path)) { errno = ENOENT; return NULL; }
+#ifdef _WIN32
+    {
+        wchar_t *p = fb_wide(FB_TEXT(path)->data), *m = fb_wide(mode);
+        FILE *f = _wfopen(p, m);
+        free(p);
+        free(m);
+        return f;
+    }
+#else
+    return fopen(FB_TEXT(path)->data, mode);
+#endif
+}
+
+/* Strict UTF-8, exactly what Python's decoder accepts (no overlongs, no surrogates, max U+10FFFF). */
+static int fb_utf8_valid(const unsigned char *s, size_t n) {
+    size_t i = 0;
+    while (i < n) {
+        unsigned char c = s[i];
+        size_t k, need;
+        uint32_t cp, min;
+        if (c < 0x80) { i++; continue; }
+        if (c >= 0xC2 && c <= 0xDF) { need = 1; cp = c & 0x1F; min = 0x80; }
+        else if (c >= 0xE0 && c <= 0xEF) { need = 2; cp = c & 0x0F; min = 0x800; }
+        else if (c >= 0xF0 && c <= 0xF4) { need = 3; cp = c & 0x07; min = 0x10000; }
+        else return 0;
+        for (k = 1; k <= need; k++) {
+            if (i + k >= n || (s[i + k] & 0xC0) != 0x80) return 0;
+            cp = (cp << 6) | (s[i + k] & 0x3F);
+        }
+        if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return 0;
+        i += need + 1;
+    }
+    return 1;
+}
+
+static FbValue fb_read_file(FbValue path, int line) {
+    FILE *f = fb_fopen(path, "rb");
+    char *buf = NULL;
+    size_t len = 0, cap = 0, i, j;
+    FbValue t;
+    if (!f) {
+        if (errno == ENOENT || errno == ENOTDIR) fb_fail_quoted(line, "I couldn't find the file %s.", path);
+        fb_fail_quoted(line, "I couldn't read the file %s.", path);
+    }
+    for (;;) {
+        size_t got;
+        if (cap - len < 65536) { cap = cap ? cap * 2 : 65536; buf = (char *)fb_xrealloc(buf, cap); }
+        got = fread(buf + len, 1, cap - len, f);
+        len += got;
+        if (got == 0) break;
+    }
+    if (ferror(f)) {
+        fclose(f);
+        free(buf);
+        fb_fail_quoted(line, "I couldn't read the file %s.", path);
+    }
+    fclose(f);
+    i = (len >= 3 && (unsigned char)buf[0] == 0xEF && (unsigned char)buf[1] == 0xBB && (unsigned char)buf[2] == 0xBF) ? 3 : 0;
+    if (!fb_utf8_valid((const unsigned char *)buf + i, len - i)) {
+        free(buf);
+        fb_fail_quoted(line, "The file %s isn't plain text (UTF-8).", path);
+    }
+    for (j = 0; i < len; i++) {                     /* drop BOM, turn \r\n into \n */
+        if (buf[i] == '\r' && i + 1 < len && buf[i + 1] == '\n') continue;
+        buf[j++] = buf[i];
+    }
+    t = fb_text_n(buf ? buf : "", (int64_t)j);
+    free(buf);
+    return t;
+}
+
+static FbValue fb_read_lines(FbValue path, int line) {
+    FbValue text = fb_read_file(path, line);
+    FbText *t = FB_TEXT(text);
+    FbValue out = fb_list_new(0);
+    int64_t start = 0, i;
+    for (i = 0; i < t->len; i++) {
+        if (t->data[i] == '\n') {
+            fb_list_push_owned(&out, fb_text_n(t->data + start, i - start));
+            start = i + 1;
+        }
+    }
+    if (start < t->len) fb_list_push_owned(&out, fb_text_n(t->data + start, t->len - start));
+    fb_release(text);
+    return out;
+}
+
+static void fb_write_file(FbValue path, FbValue text, int append, int line) {
+    FILE *f = fb_fopen(path, append ? "ab" : "wb");
+    FbText *t = FB_TEXT(text);
+    int ok;
+    if (!f) fb_fail_quoted(line, "I couldn't write to the file %s.", path);
+    ok = fwrite(t->data, 1, (size_t)t->len, f) == (size_t)t->len;
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) fb_fail_quoted(line, "I couldn't write to the file %s.", path);
+}
+
+static int fb_file_exists(FbValue path) {
+    if (!fb_path_ok(path)) return 0;
+#ifdef _WIN32
+    {
+        wchar_t *p = fb_wide(FB_TEXT(path)->data);
+        DWORD a = GetFileAttributesW(p);
+        free(p);
+        return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+    }
+#else
+    {
+        struct stat st;
+        return stat(FB_TEXT(path)->data, &st) == 0 && S_ISREG(st.st_mode);
+    }
+#endif
+}
+
+static FbValue fb_args_list;     /* arguments(): words after the program's name */
+
+static void fb_set_args(int argc, char **argv) {
+    int i;
+    fb_args_list = fb_list_new(argc > 1 ? argc - 1 : 0);
+#if defined(_WIN32) && defined(FB_USE_ARGS)
+    {
+        int wn = 0;
+        LPWSTR *w = CommandLineToArgvW(GetCommandLineW(), &wn);
+        if (w) {
+            for (i = 1; i < wn; i++) {
+                int n = WideCharToMultiByte(CP_UTF8, 0, w[i], -1, NULL, 0, NULL, NULL);
+                char *s = (char *)fb_xmalloc((size_t)(n > 0 ? n : 1));
+                if (n <= 0 || !WideCharToMultiByte(CP_UTF8, 0, w[i], -1, s, n, NULL, NULL)) s[0] = 0;
+                fb_list_push_owned(&fb_args_list, fb_text_n(s, (int64_t)strlen(s)));
+                free(s);
+            }
+            LocalFree(w);
+            return;
+        }
+    }
+#endif
+    for (i = 1; i < argc; i++) fb_list_push_owned(&fb_args_list, fb_text_n(argv[i], (int64_t)strlen(argv[i])));
+}
+
+static FbValue fb_arguments(void) {
+    FbList *src = FB_LIST(fb_args_list);
+    FbValue c = fb_list_new(src->len);
+    int64_t i;
+    for (i = 0; i < src->len; i++) fb_list_push(&c, src->items[i]);
+    return c;
+}
+
+static FbValue fb_clock_text(int date) {
+    const char *fixed = getenv("FAIRBEAR_NOW");      /* "2026-12-19 14:05:09" pins the clock (tests) */
+    char s[32];
+    if (fixed && strlen(fixed) == 19 && fixed[4] == '-' && fixed[10] == ' ') {
+        if (date) return fb_text_n(fixed, 10);
+        return fb_text_n(fixed + 11, 8);
+    }
+    {
+        time_t now = time(NULL);
+        struct tm *tm = localtime(&now);
+        if (!tm) return fb_text_n("", 0);
+        strftime(s, sizeof s, date ? "%Y-%m-%d" : "%H:%M:%S", tm);
+    }
+    return fb_text_n(s, (int64_t)strlen(s));
+}
+
+static double fb_now_seconds(void) {
+#ifdef _WIN32
+    LARGE_INTEGER f, c;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + ts.tv_nsec / 1e9;
+#endif
+}
+static double fb_started;
+static double fb_timer(void) { return fb_now_seconds() - fb_started; }
+
+static void fb_exit(int64_t code, int line) {
+    if (code < 0 || code > 255) fb_fail(line, "exit(...) needs a code from 0 to 255, not %lld.", (long long)code);
+    fflush(stdout);
+    fflush(stderr);
+    exit((int)code);
+}
+
 static void fb_init(void) {
     const char *seed = getenv("FAIRBEAR_SEED");
 #ifdef _WIN32
     SetConsoleOutputCP(65001);
     SetConsoleCP(65001);
 #endif
+    fb_started = fb_now_seconds();
     if (seed && *seed) fb_rng_state = (uint64_t)strtoll(seed, NULL, 10);
     else fb_rng_state = (uint64_t)time(NULL) * 1000003u ^ ((uint64_t)fb_getpid() << 16);
 }
@@ -1209,6 +1417,8 @@ static void fb_finish(void) {
     fflush(stdout);
     fb_release(fb_caught);
     fb_caught = fb_nothing();
+    fb_release(fb_args_list);
+    fb_args_list = fb_nothing();
     free(fb_roots);
     fb_roots = NULL;
     if (getenv("FAIRBEAR_LEAKCHECK") && fb_live_objects != 0) {

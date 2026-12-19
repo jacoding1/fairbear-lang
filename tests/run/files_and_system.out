@@ -1,0 +1,22 @@
+first line
+second line
+third, with ünïcødé ✓
+
+3
+third, with ünïcødé ✓
+true
+false
+false
+43
+[]
+0
+["line one", "line two"]
+18
+I couldn't find the file "build/file_test/missing.txt".
+The file "tests/run/files_not_utf8.bin" isn't plain text (UTF-8).
+I couldn't read the file "build/file_test".
+I couldn't write to the file "build/file_test/no/such/dir/x.txt".
+["hello", "two words", "3"]
+2026-12-19 at 14:05:09
+true
+best: 77

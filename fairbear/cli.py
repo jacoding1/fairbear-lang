@@ -24,7 +24,7 @@ from .checker import check
 from .codegen_c import generate_c, link_libs
 from .diagnostics import (FairbearError, FairbearErrors, FairbearRuntimeError,
                           format_errors, runtime_message)
-from .interpreter import run_program
+from .interpreter import ProgramExit, run_program
 from .loader import Loader
 
 IS_WINDOWS = os.name == "nt"
@@ -217,12 +217,15 @@ def cmd_run(args) -> int:
         exe = build_native_cached(prog, path, sanitize=args.sanitize)
         if exe:
             sys.stdout.flush()
-            return subprocess.run([exe]).returncode
+            return subprocess.run([exe] + list(args.program_args or [])).returncode
         if mode == "native":
             print(NO_COMPILER_HELP, file=sys.stderr)
             return 1
     try:
-        run_program(prog)
+        run_program(prog, args=list(args.program_args or []))
+    except ProgramExit as e:
+        sys.stdout.flush()
+        return e.code
     except FairbearRuntimeError as e:
         sys.stdout.flush()
         print(runtime_message(e.line, e.message, getattr(prog, "file_names", None)), file=sys.stderr)
@@ -374,6 +377,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     g.add_argument("--interpret", action="store_true", help="always use the built-in interpreter")
     g.add_argument("--native", action="store_true", help="always compile with a C compiler")
     r.add_argument("--sanitize", action="store_true", help=argparse.SUPPRESS)
+    r.add_argument("program_args", nargs=argparse.REMAINDER,
+                   help="words passed to the program (it reads them with arguments())")
     b = add("build", cmd_build, "build a stand-alone program")
     b.add_argument("-o", "--output")
     b.add_argument("--sanitize", action="store_true", help=argparse.SUPPRESS)
