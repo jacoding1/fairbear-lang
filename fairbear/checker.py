@@ -43,6 +43,38 @@ TYPE_HINTS = {
     "number": "Number", "decimal": "Decimal", "text": "Text",
 }
 
+# Graphics & sound built-ins: argument kinds and result type.
+#   n = any number (becomes a Decimal), N = whole Number, a = anything (shown as Text),
+#   color / key / note = Text that must name one (checked here when written literally)
+GFX_BUILTINS = {
+    "window": (["n", "n", "a"], "Nothing", "window(width, height, title) opens a window of that size"),
+    "background": (["color"], "Nothing", "background(color) fills the whole window with one color"),
+    "circle": (["n", "n", "n", "color"], "Nothing", "circle(x, y, radius, color) draws a filled circle"),
+    "rectangle": (["n", "n", "n", "n", "color"], "Nothing",
+                  "rectangle(x, y, width, height, color) draws a filled rectangle; x, y is its top-left corner"),
+    "line": (["n", "n", "n", "n", "color"], "Nothing", "line(x1, y1, x2, y2, color) draws a line"),
+    "triangle": (["n", "n", "n", "n", "n", "n", "color"], "Nothing",
+                 "triangle(x1, y1, x2, y2, x3, y3, color) draws a filled triangle"),
+    "write": (["a", "n", "n", "n", "color"], "Nothing",
+              "write(text, x, y, size, color) shows text in the window"),
+    "next_frame": ([], "Nothing", "next_frame() shows what you drew and waits for the next frame (60 per second)"),
+    "key_down": (["key"], "Boolean", "key_down(\"left\") is true while that key is held down"),
+    "key_pressed": (["key"], "Boolean", "key_pressed(\"space\") is true only in the frame the key went down"),
+    "mouse_x": ([], "Number", "mouse_x() is how far the mouse is from the left edge"),
+    "mouse_y": ([], "Number", "mouse_y() is how far the mouse is from the top edge"),
+    "mouse_down": ([], "Boolean", "mouse_down() is true while the mouse button is held"),
+    "mouse_clicked": ([], "Boolean", "mouse_clicked() is true only in the frame the button went down"),
+    "beep": (["n", "n"], "Nothing", "beep(frequency, seconds) plays a tone, like beep(440, 0.5)"),
+    "play_note": (["note", "n"], "Nothing", "play_note(\"C4\", seconds) plays a musical note"),
+    "wait": (["n"], "Nothing", "wait(seconds) pauses the program"),
+    "rgb": (["N", "N", "N"], "Text", "rgb(red, green, blue) makes a color from three numbers 0 to 255"),
+    "distance": (["n", "n", "n", "n"], "Decimal", "distance(x1, y1, x2, y2) is how far apart two points are"),
+}
+WINDOW_BUILTINS = set(GFX_BUILTINS) - {"beep", "play_note", "wait", "rgb", "distance"}
+SOUND_BUILTINS = {"beep", "play_note"}
+for _name, (_kinds, _ret, _help) in GFX_BUILTINS.items():
+    BUILTINS[_name] = _help
+
 MAX_ERRORS = 50
 
 
@@ -65,6 +97,7 @@ class Checker:
         self.in_function = False
         self.loop_depth = 0
         self.func_name = ""
+        self.uses_gfx = self.uses_window = self.uses_sound = False
 
     # --------------------------------------------------------- reporting
     def err(self, node, msg: str, hint: str = None, code: str = "FB200", length: int = 1):
@@ -128,10 +161,6 @@ class Checker:
                 self.err(f, f"There are two functions called '{f.name}'.",
                          "Give each function its own name.")
                 continue
-            if f.name in BUILTINS:
-                self.err(f, f"'{f.name}' is already a built-in Fairbear function.",
-                         "Pick a different name for your function.")
-                continue
             if f.name in self.structs or f.name in self.variants:
                 self.err(f, f"'{f.name}' is already the name of a structure or enum variant.")
                 continue
@@ -155,6 +184,9 @@ class Checker:
         prog.struct_types = list(self.structs.values())
         prog.enum_types = list(self.enums.values())
         prog.func_sigs = self.funcs
+        prog.uses_gfx = self.uses_gfx
+        prog.uses_window = self.uses_window
+        prog.uses_sound = self.uses_sound
         return prog
 
     def type_name_taken(self, name: str, node) -> bool:
@@ -1014,7 +1046,68 @@ class Checker:
         for a in args:
             self.check_expr(a)
 
+    def gfx_call(self, e: N.Call, name: str):
+        from . import graphics as G
+        kinds, ret, help_ = GFX_BUILTINS[name]
+        if name in WINDOW_BUILTINS:
+            self.uses_window = True
+        if name in SOUND_BUILTINS:
+            self.uses_sound = True
+        self.uses_gfx = True
+        rtype = {"Nothing": NOTHING, "Boolean": BOOLEAN, "Number": NUMBER, "Decimal": DECIMAL, "Text": TEXT}[ret]
+        if len(e.args) != len(kinds):
+            self.err(e, f"'{name}' needs {len(kinds)} input(s), but got {len(e.args)}.", help_, "FB250", len(name))
+            for a in e.args:
+                self.check_expr(a)
+            return rtype
+        for i, (a, kind) in enumerate(zip(e.args, kinds)):
+            t = self.check_expr(a)
+            if t is None or t is UNKNOWN:
+                continue
+            if kind == "n":
+                if t.is_numeric:
+                    e.args[i] = self.coerce(a, DECIMAL, "")
+                else:
+                    self.err(a, f"'{name}' needs a number here, but this is a {t.show()}.", help_, "FB253")
+            elif kind == "N":
+                if t is not NUMBER:
+                    self.err(a, f"'{name}' needs a whole Number here, but this is a {t.show()}.", help_, "FB253")
+            elif kind == "a":
+                if t is NOTHING:
+                    self.err(a, "This doesn't give back a value.")
+                else:
+                    e.args[i] = self.to_text(a)
+            else:
+                if t is not TEXT:
+                    self.err(a, f"'{name}' needs a {kind} name in quotes here, like "
+                                f"{ {'color': chr(34) + 'red' + chr(34), 'key': chr(34) + 'space' + chr(34), 'note': chr(34) + 'C4' + chr(34)}[kind] }.",
+                             help_, "FB253")
+                    continue
+                if isinstance(a, N.TextLit) and all(isinstance(p, str) for p in a.parts):
+                    lit = "".join(a.parts)
+                    if kind == "color" and G.color_value(lit) is None:
+                        names = list(G.COLORS) + list(G.COLOR_ALIASES)
+                        guess = did_you_mean(G.normalize(lit), names)
+                        self.err(a, f"I don't know the color \"{lit}\".",
+                                 f"Did you mean \"{guess}\"?" if guess else
+                                 "Try a name like \"red\", \"sky blue\" or \"#ff8800\", or use rgb(255, 136, 0).",
+                                 "FB260", len(lit) + 2)
+                    elif kind == "key" and G.key_index(lit) is None:
+                        guess = did_you_mean(G.normalize(lit), G.KEYS + list(G.KEY_ALIASES))
+                        self.err(a, f"I don't know the key \"{lit}\".",
+                                 f"Did you mean \"{guess}\"?" if guess else
+                                 "Keys are letters, digits, \"left\", \"right\", \"up\", \"down\", "
+                                 "\"space\", \"enter\", \"escape\" and \"shift\".", "FB261", len(lit) + 2)
+                    elif kind == "note" and G.note_frequency(lit) is None:
+                        self.err(a, f"I don't know the note \"{lit}\".",
+                                 "Notes look like \"C4\" (middle C), \"F#3\" or \"Bb5\".", "FB262", len(lit) + 2)
+        e.kind = "builtin"
+        e.builtin = name
+        return rtype
+
     def builtin_call(self, e: N.Call, name: str):
+        if name in GFX_BUILTINS:
+            return self.gfx_call(e, name)
         e.kind = "builtin"
         e.builtin = name
         arity = {"min": 2, "max": 2, "power": 2, "split": 2, "join": 2, "decimals": 2}.get(name, 1)

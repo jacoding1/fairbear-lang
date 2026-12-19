@@ -1,0 +1,26 @@
+# Play the piano with your keyboard: A S D F G H J K
+# (or click the keys with the mouse).
+
+window(640, 300, "Bear Piano")
+
+let keys = ["a", "s", "d", "f", "g", "h", "j", "k"]
+let notes = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"]
+
+repeat forever:
+    background("dark blue")
+    write("Play with A S D F G H J K", 120, 30, 16, "white")
+
+    for i from 1 to 8:
+        let x = (i - 1) * 80
+        let clicked = mouse_clicked() and mouse_x() > x and mouse_x() < x + 80 and mouse_y() > 100
+        if key_pressed(keys[i]) or clicked:
+            play_note(notes[i], 0.3)
+
+        let color = "white"
+        if key_down(keys[i]) or (mouse_down() and mouse_x() > x and mouse_x() < x + 80 and mouse_y() > 100):
+            set color to "gold"
+        rectangle(x + 2, 100, 76, 190, color)
+        write(uppercase(keys[i]), x + 32, 250, 16, "black")
+        write(notes[i], x + 24, 110, 8, "gray")
+
+    next_frame()

@@ -1,0 +1,12 @@
+x=12 space=false presses=0 mouse=(0, 0) down=false clicks=0
+x=14 space=false presses=0 mouse=(0, 0) down=false clicks=0
+x=14 space=false presses=0 mouse=(0, 0) down=false clicks=0
+x=14 space=true presses=1 mouse=(0, 0) down=false clicks=0
+x=14 space=false presses=1 mouse=(0, 0) down=false clicks=0
+x=14 space=true presses=2 mouse=(0, 0) down=false clicks=0
+x=12 space=true presses=2 mouse=(0, 0) down=false clicks=0
+x=10 space=true presses=2 mouse=(30, 20) down=false clicks=0
+x=8 space=true presses=2 mouse=(30, 20) down=true clicks=1
+x=6 space=true presses=2 mouse=(30, 20) down=false clicks=1
+x=4 space=true presses=2 mouse=(30, 20) down=true clicks=2
+x=2 space=true presses=2 mouse=(30, 20) down=true clicks=2

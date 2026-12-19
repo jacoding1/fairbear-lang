@@ -41,9 +41,13 @@ there's a choice, Fairbear takes the one a beginner would guess.
 ## 6. Programs grow up
 - ✅ Modules: `use "shapes.farrin"` splits programs across files, and errors name the file.
 
+- ✅ Graphics, keyboard, mouse and sound with a plain game loop (`next_frame()`), no callbacks to learn.
+  Pictures are identical in both backends and on Windows; tests check them pixel for pixel.
+
 ## Planned (not built yet)
 - 📋 Effects as documentation: functions marked `pure` / `reads` / `changes`.
 - 📋 Feature libraries: words like `draw` or `route` only exist after
   `use feature ...`, keeping the core small.
-- 📋 Graphics and sound for games, a "Fairbear Playground" in the browser.
+- 📋 Pictures from image files (sprites), sound effects from .wav files, a macOS window.
+- 📋 A "Fairbear Playground" in the browser.
 - 📋 Every removed feature ships with an automatic fixer (codemod).

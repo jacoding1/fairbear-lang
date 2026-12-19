@@ -22,7 +22,11 @@ from typing import Dict, List
 
 from . import nodes as N
 from .diagnostics import FairbearRuntimeError
+from . import graphics as G
+from .checker import GFX_BUILTINS
 from .types import BOOLEAN, DECIMAL, NUMBER, TEXT, EnumType, ListType, StructType, Type
+
+GFX_NAMES = set(GFX_BUILTINS)
 
 INT_MIN = -(2 ** 63)
 INT_MAX = 2 ** 63 - 1
@@ -307,6 +311,7 @@ class Interpreter:
         except ReturnSignal:
             pass
         self.out.flush()
+        self.save_screenshot()
 
     def call(self, node, f: N.FuncDef, args):
         self.depth += 1
@@ -657,7 +662,134 @@ class Interpreter:
             self.fail(e, "This Decimal is too big (or not a number) to turn into a whole Number.")
         return r
 
+    # ------------------------------------------------------------ graphics
+    def gfx_state(self, e):
+        if getattr(self, "gfx", None) is None:
+            self.gfx_init(e, G.DEFAULT_WIDTH, G.DEFAULT_HEIGHT, "Fairbear")
+        return self.gfx
+
+    def gfx_init(self, e, w, h, title):
+        if not os.environ.get("FAIRBEAR_HEADLESS") == "1":
+            self.fail(e, "Graphics windows need the native build of your program. Install a C compiler "
+                         "(the easiest way: python -m pip install ziglang) and run it again.")
+        self.gfx = G.Screen(w, h)
+        self.keys = [False] * len(G.KEYS)
+        self.prev_keys = [False] * len(G.KEYS)
+        self.mouse = [0, 0, False, False]       # x, y, down, down last frame
+        self.frame = 0
+        lim = os.environ.get("FAIRBEAR_FRAMES", "")
+        self.frame_limit = int(lim) if lim.strip().lstrip("-").isdigit() else -1
+        self.script = G.InputScript(os.environ.get("FAIRBEAR_INPUT"))
+        self.script_pos = 0
+        self.apply_script()
+
+    def apply_script(self):
+        ev = self.script.events
+        while self.script_pos < len(ev) and ev[self.script_pos][0] <= self.frame:
+            frame, parts = ev[self.script_pos]
+            if frame == self.frame:
+                what = parts[0]
+                arg = parts[1] if len(parts) > 1 else ""
+                if what in ("press", "release") and arg in G.KEY_INDEX:
+                    self.keys[G.KEY_INDEX[arg]] = what == "press"
+                elif what == "mouse":
+                    self.mouse[0] = int(arg) if arg.lstrip("-").isdigit() else 0
+                    y = parts[2] if len(parts) > 2 else "0"
+                    self.mouse[1] = int(y) if y.lstrip("-").isdigit() else 0
+                elif what == "down":
+                    self.mouse[2] = True
+                elif what == "up":
+                    self.mouse[2] = False
+            self.script_pos += 1
+
+    def color(self, e, text):
+        v = G.color_value(text)
+        if v is None:
+            self.fail(e, f"I don't know the color {quote_text(text)}. Try a name like \"red\" or \"sky blue\", "
+                         f"or rgb(255, 0, 0).")
+        return G.color_bytes(v)
+
+    def key(self, e, text):
+        k = G.key_index(text)
+        if k is None:
+            self.fail(e, f"I don't know the key {quote_text(text)}. Keys are letters, digits, \"left\", \"right\", "
+                         f"\"up\", \"down\", \"space\", \"enter\", \"escape\" and \"shift\".")
+        return k
+
+    def gfx_builtin(self, e, name, args):
+        if name == "window":
+            if getattr(self, "gfx", None) is not None:
+                self.fail(e, "The window is already open. Call window(...) before drawing anything.")
+            w, h = G.px(args[0]), G.px(args[1])
+            if w < 1 or h < 1 or w > G.MAX_SIZE or h > G.MAX_SIZE:
+                self.fail(e, f"A window must be between 1 and {G.MAX_SIZE} pixels wide and tall, not {w} by {h}.")
+            self.gfx_init(e, w, h, args[2])
+            return None
+        if name == "rgb":
+            return G.rgb_text(*args)
+        if name == "distance":
+            x0, y0, x1, y1 = args
+            return math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
+        if name == "beep":
+            return None
+        if name == "play_note":
+            if G.note_frequency(args[0]) is None:
+                self.fail(e, f"I don't know the note {quote_text(args[0])}. Notes look like \"C4\", \"F#3\" or \"Bb5\".")
+            return None
+        if name == "wait":
+            secs = args[0]
+            self.out.flush()
+            if secs == secs and secs > 0 and os.environ.get("FAIRBEAR_HEADLESS") != "1":
+                time.sleep(min(secs, 3600))
+            return None
+        if name in ("background", "circle", "rectangle", "line", "triangle", "write"):
+            c = self.color(e, args[-1])
+            s = self.gfx_state(e)
+            if name == "background":
+                s.background(c)
+            elif name == "circle":
+                s.circle(G.px(args[0]), G.px(args[1]), G.px(args[2]), c)
+            elif name == "rectangle":
+                s.rectangle(*[G.px(a) for a in args[:4]], c)
+            elif name == "line":
+                s.line(*[G.px(a) for a in args[:4]], c)
+            elif name == "triangle":
+                s.triangle(*[G.px(a) for a in args[:6]], c)
+            else:
+                s.write(args[0], G.px(args[1]), G.px(args[2]), G.px(args[3]), c)
+            return None
+        if name in ("key_down", "key_pressed"):
+            k = self.key(e, args[0])
+            self.gfx_state(e)
+            return self.keys[k] and (name == "key_down" or not self.prev_keys[k])
+        self.gfx_state(e)
+        if name == "next_frame":
+            self.frame += 1
+            if self.frame_limit >= 0 and self.frame >= self.frame_limit:
+                raise EndProgram()
+            self.prev_keys = list(self.keys)
+            self.mouse[3] = self.mouse[2]
+            self.apply_script()
+            return None
+        if name == "mouse_x":
+            return self.mouse[0]
+        if name == "mouse_y":
+            return self.mouse[1]
+        if name == "mouse_down":
+            return self.mouse[2]
+        if name == "mouse_clicked":
+            return self.mouse[2] and not self.mouse[3]
+        raise AssertionError(name)
+
+    def save_screenshot(self):
+        path = os.environ.get("FAIRBEAR_SCREENSHOT")
+        if path and getattr(self, "gfx", None) is not None:
+            with open(path, "wb") as fh:
+                fh.write(self.gfx.ppm())
+
     def builtin(self, e, name, args):
+        if name in GFX_NAMES:
+            return self.gfx_builtin(e, name, args)
         if name == "round":
             return self.to_whole(e, args[0], round_half_away)
         if name == "floor":

@@ -2,7 +2,7 @@
   "name": "fairbear",
   "displayName": "Fairbear",
   "description": "The Fairbear programming language: colors, friendly errors as you type, and a Run button.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "fairbear",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/fairbear/fairbear" },

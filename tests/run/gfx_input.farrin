@@ -1,0 +1,18 @@
+window(64, 48, "input test")
+let x = 10
+let presses = 0
+let clicks = 0
+repeat 12 times:
+    if key_down("right"):
+        increase x by 2
+    if key_down("Left"):
+        decrease x by 2
+    if key_pressed("space"):
+        increase presses by 1
+    if mouse_clicked():
+        increase clicks by 1
+    print "x={x} space={key_down("space")} presses={presses} mouse=({mouse_x()}, {mouse_y()}) down={mouse_down()} clicks={clicks}"
+    background("black")
+    circle(x, 24, 3, "white")
+    rectangle(mouse_x(), mouse_y(), 2, 2, "red")
+    next_frame()

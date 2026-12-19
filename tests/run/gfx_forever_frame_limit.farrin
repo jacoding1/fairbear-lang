@@ -1,0 +1,6 @@
+# a game loop that never ends by itself: the test harness stops it at frame 600
+let t = 0
+repeat forever:
+    background(rgb(t mod 256, 0, 0))
+    increase t by 1
+    next_frame()

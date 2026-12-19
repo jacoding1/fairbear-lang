@@ -1,0 +1,3 @@
+let colors = ["red", "bleu"]
+for each c in colors:
+    background(c)

@@ -38,9 +38,16 @@ def read(path):
         return fh.read().replace("\r\n", "\n")
 
 
-def run(mode, src, stdin_text, extra=()):
+def run(mode, src, stdin_text, extra=(), screenshot=None, input_script=None):
     env = dict(os.environ, FAIRBEAR_SEED=SEED, FAIRBEAR_LEAKCHECK="1", PYTHONIOENCODING="utf-8",
-               ASAN_OPTIONS="detect_leaks=1:abort_on_error=0", UBSAN_OPTIONS="halt_on_error=1")
+               ASAN_OPTIONS="detect_leaks=1:abort_on_error=0", UBSAN_OPTIONS="halt_on_error=1",
+               FAIRBEAR_HEADLESS="1", FAIRBEAR_FRAMES="600")
+    env.pop("FAIRBEAR_SCREENSHOT", None)
+    env.pop("FAIRBEAR_INPUT", None)
+    if screenshot:
+        env["FAIRBEAR_SCREENSHOT"] = screenshot
+    if input_script:
+        env["FAIRBEAR_INPUT"] = input_script
     cmd = CLI + ["run", f"--{mode}", *extra, src]
     try:
         res = subprocess.run(cmd, input=(stdin_text or "").encode("utf-8"), stdout=subprocess.PIPE,
@@ -58,8 +65,18 @@ def check_run(name, modes, update=False):
     want_err = (read(base + ".err") or "").strip()
     problems = []
     results = {}
+    shots = {}
+    shot_dir = os.path.join(ROOT, "build", "screens")
+    os.makedirs(shot_dir, exist_ok=True)
+    input_script = base + ".input" if os.path.exists(base + ".input") else None
     for label, mode, extra in modes:
-        code, out, err = run(mode, src, stdin_text, extra)
+        shot = os.path.join(shot_dir, f"{name}.{label}.ppm")
+        if os.path.exists(shot):
+            os.remove(shot)
+        code, out, err = run(mode, src, stdin_text, extra, shot, input_script)
+        if os.path.exists(shot):
+            with open(shot, "rb") as fh:
+                shots[label] = fh.read()
         results[label] = (code, out, err)
         if code is None:
             problems.append(f"{label}: timed out")
@@ -72,6 +89,21 @@ def check_run(name, modes, update=False):
     if update and "interpreter" in results and read(base + ".out") is None:
         with open(base + ".out", "w", encoding="utf-8", newline="\n") as fh:
             fh.write(results["interpreter"][1])
+    # pictures: every backend must draw exactly the same pixels, matching the saved fingerprint
+    if shots or os.path.exists(base + ".screen"):
+        import hashlib
+        digests = {label: hashlib.sha256(data).hexdigest() for label, data in shots.items()}
+        if len(set(digests.values())) > 1:
+            problems.append(f"backends drew different pictures: {digests} (see build/screens/)")
+        if update and digests and not os.path.exists(base + ".screen"):
+            with open(base + ".screen", "w") as fh:
+                fh.write(next(iter(digests.values())) + "\n")
+        want_shot = (read(base + ".screen") or "").strip()
+        for label, d in digests.items():
+            if want_shot and d != want_shot:
+                problems.append(f"{label}: picture changed (see build/screens/{name}.{label}.ppm)")
+        if want_shot and not digests:
+            problems.append("expected a picture, but none was drawn")
     want_out = read(base + ".out")
     if want_out is None:
         problems.append("missing .out file (run with --update after checking the output by hand)")

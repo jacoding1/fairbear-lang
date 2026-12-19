@@ -271,6 +271,7 @@ match ask "Continue?":
 | `uppercase(t)`, `lowercase(t)`, `trim(t)` | changed text |
 | `split(text, ",")` | a list of Text |
 | `join(list, ", ")` | one Text |
+| `rgb(r, g, b)` | a color as Text, like `"#ff8800"` |
 | `decimals(x, 2)` | Text with exactly 2 decimal places: `decimals(3.5, 2)` is `"3.50"` (halves round up, like `round`) |
 | `random number from 1 to 6` | a random whole Number |
 
@@ -284,7 +285,78 @@ numbers every run, which is useful for tests.
 print "hi"   # notes can go at the end of a line too
 ```
 
-## 15. Splitting a program into files
+## 15. Graphics and sound
+
+Draw shapes, read the keyboard and mouse, and play sounds. A game is a loop
+that draws a picture and then calls `next_frame()`:
+
+```fairbear
+window(800, 600, "My Game")          # optional: the first drawing opens 800 x 600
+
+let x = 400
+repeat forever:
+    background("sky blue")
+    circle(x, 300, 40, "orange")
+    if key_down("right"):
+        increase x by 5
+    if key_down("left"):
+        decrease x by 5
+    next_frame()                     # show it, then wait for the next frame (60 per second)
+```
+
+Closing the window ends the program. A program that draws a picture
+*without* a loop keeps it on screen until you close the window.
+
+**Where things go:** `(0, 0)` is the **top-left** corner. `x` grows to the
+right, `y` grows **downwards**.
+
+| Drawing | |
+|---|---|
+| `background(color)` | fill the whole window |
+| `circle(x, y, radius, color)` | a filled circle centered on x, y |
+| `rectangle(x, y, width, height, color)` | a filled rectangle; x, y is the top-left corner |
+| `line(x1, y1, x2, y2, color)` | a thin line |
+| `triangle(x1, y1, x2, y2, x3, y3, color)` | a filled triangle |
+| `write(text, x, y, size, color)` | text on the screen (size 8, 16, 24... looks crispest) |
+
+**Colors** are names in quotes: `"red"`, `"orange"`, `"gold"`, `"sky blue"`,
+`"dark green"`, `"navy"`, `"pink"`, `"purple"`, `"brown"`, `"gray"`... (30 in
+all), a web color like `"#ff8800"`, or `rgb(255, 136, 0)`. Spaces and capitals
+don't matter, and a misspelled color is caught before the program runs.
+
+| Keyboard and mouse | |
+|---|---|
+| `key_down("left")` | true while the key is held |
+| `key_pressed("space")` | true only in the frame the key went down, good for jumping and shooting |
+| `mouse_x()`, `mouse_y()` | where the mouse is |
+| `mouse_down()` | true while the button is held |
+| `mouse_clicked()` | true only in the frame the button went down |
+
+Keys: `"a"`...`"z"`, `"0"`...`"9"`, `"left"`, `"right"`, `"up"`, `"down"`,
+`"space"`, `"enter"`, `"escape"`, `"shift"`.
+
+| Sound and time | |
+|---|---|
+| `beep(frequency, seconds)` | a tone, like `beep(440, 0.5)` |
+| `play_note("C4", seconds)` | a musical note: `"C4"` is middle C, also `"F#3"`, `"Bb5"` |
+| `wait(seconds)` | pause |
+| `distance(x1, y1, x2, y2)` | how far apart two points are (for "did they touch?") |
+
+Sounds play in the background while your program keeps going:
+
+```fairbear
+for each note in ["C4", "C4", "G4", "G4", "A4", "A4", "G4"]:
+    play_note(note, 0.25)
+    wait(0.3)
+```
+
+See `examples/12_catch_the_stars.farrin`, `13_paint.farrin` and `14_piano.farrin`.
+
+Graphics need the native build, so Fairbear needs a C compiler (the easiest
+way: `python -m pip install ziglang`). Windows and Linux are supported. macOS
+can't open windows yet.
+
+## 16. Splitting a program into files
 
 Put functions, structures and enums in their own file, then `use` that file
 at the top of your program:
@@ -312,7 +384,7 @@ let q = Question("What does a cow say?", "moo")
 - Errors point to the right file, e.g. `Oops! toolbox/quiz.farrin, line 9: ...`
 - See `examples/11_animal_quiz.farrin`.
 
-## 16. Program layout
+## 17. Program layout
 
 Write instructions at the top level, like every example above. For
 compatibility with older Fairbear code, you can also put them inside a

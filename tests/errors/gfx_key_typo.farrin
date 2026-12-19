@@ -1,0 +1,2 @@
+if key_down("rihgt"):
+    print "x"

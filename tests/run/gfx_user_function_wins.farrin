@@ -1,0 +1,5 @@
+# your own function may use a built-in's name; yours is the one that runs
+function circle(n as Number) -> Number:
+    return n * 2
+
+print circle(21)

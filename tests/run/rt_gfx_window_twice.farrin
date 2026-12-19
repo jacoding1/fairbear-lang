@@ -1,0 +1,2 @@
+circle(10, 10, 5, "red")
+window(100, 100, "late")

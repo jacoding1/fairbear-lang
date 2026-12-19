@@ -21,7 +21,7 @@ from typing import List, Optional, Tuple
 
 from . import __version__
 from .checker import check
-from .codegen_c import generate_c
+from .codegen_c import generate_c, link_libs
 from .diagnostics import (FairbearError, FairbearErrors, FairbearRuntimeError,
                           format_errors, runtime_message)
 from .interpreter import run_program
@@ -142,6 +142,8 @@ def compile_c(c_path: str, exe_path: str, sanitize: bool = False, quiet: bool = 
         cmd = prefix + ["-std=c11", "-w", c_path, "-o", exe_path]
         if not IS_WINDOWS:
             cmd.append("-lm")
+        with open(c_path, "r", encoding="utf-8") as fh:
+            cmd += link_libs(fh.read(), IS_WINDOWS, sys.platform == "darwin")
         cmd[len(prefix):len(prefix)] = ["-O1", "-g", "-fsanitize=address,undefined",
                                         "-fno-omit-frame-pointer"] if sanitize else ["-O2"]
         if not IS_WINDOWS:

@@ -1,0 +1,2 @@
+let k = "spcae"
+print key_down(k)

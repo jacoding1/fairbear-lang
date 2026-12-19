@@ -51,6 +51,8 @@ const CASES = [
   ["while true:", "true", "constant.language"],
   ["let x = length of xs", "length of", "support.function.builtin"],
   ["match s:", "match", "keyword.control"],
+  ['circle(x, 300, 40, "orange")', "circle", "support.function.builtin"],
+  ["next_frame()", "next_frame", "support.function.builtin"],
   ["    when Circle(r):", "Circle", "entity.name.type"],
 ];
 

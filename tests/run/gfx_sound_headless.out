@@ -1,0 +1,5 @@
+#ff8000
+#00ff10
+5
+0
+sounds are silent in tests, and wait doesn't slow them down

@@ -35,6 +35,7 @@ repeat forever:
 | Builds a stand-alone app | ✅ | ❌ | ✅ |
 | Native speed            | ✅ | ❌ | ✅ |
 | Can't crash or corrupt memory | ✅ | ✅ | ❌ |
+| Graphics, keyboard, mouse and sound built in | ✅ | add-on | add-on |
 
 - **Counting starts at 1.** The first item in a list is `my_list[1]`, like people count.
 - **Copies are copies.** `let b = a` gives `b` its own list. Changing `b` never secretly changes `a`.
@@ -92,8 +93,8 @@ built-in interpreter. Both always give exactly the same results.
 
 ## Editor support (VS Code)
 
-Install `editors/vscode/fairbear-0.1.0.vsix` from the Extensions panel (`...` > *Install from VSIX*), or run
-`code --install-extension editors/vscode/fairbear-0.1.0.vsix`. You get:
+Install `editors/vscode/fairbear-0.2.0.vsix` from the Extensions panel (`...` > *Install from VSIX*), or run
+`code --install-extension editors/vscode/fairbear-0.2.0.vsix`. You get:
 
 - syntax colors (including code inside `{braces}` in text) and smart indentation after `:`
 - **friendly errors as you type**: the same messages and hints, underlined in your code
@@ -104,7 +105,8 @@ If Fairbear isn't installed with pip, set *Fairbear: Path* in Settings to your `
 ## Learn it
 
 - **[LANGUAGE.md](LANGUAGE.md)** is the whole language on one page, with examples.
-- **[examples/](examples/)** has eleven small programs, from "Hello" to a text adventure and a quiz split across two files.
+- **[examples/](examples/)** has fourteen small programs: "Hello", a text adventure, a quiz split
+  across two files, a catch-the-stars game, a paint program and a piano.
 
 ## How it works
 

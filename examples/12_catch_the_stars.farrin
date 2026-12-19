@@ -1,0 +1,58 @@
+# Catch the falling stars!
+# Move the basket with the left and right arrow keys.
+# Run it with:  fairbear run 12_catch_the_stars.farrin
+
+window(800, 600, "Catch the Stars")
+
+let basket_x = 400
+let star_x = random number from 40 to 760
+let star_y = 0
+let speed = 3
+let score = 0
+let lives = 3
+
+repeat forever:
+    # --- move things ---
+    if key_down("left"):
+        decrease basket_x by 8
+    if key_down("right"):
+        increase basket_x by 8
+    set basket_x to max(50, min(750, basket_x))
+
+    increase star_y by speed
+
+    # caught it?
+    if star_y > 520 and star_y < 560 and abs(star_x - basket_x) < 60:
+        increase score by 1
+        play_note("E5", 0.1)
+        set star_y to 0
+        set star_x to random number from 40 to 760
+        increase speed by 1
+
+    # missed it?
+    if star_y > 600:
+        decrease lives
+        beep(150, 0.3)
+        set star_y to 0
+        set star_x to random number from 40 to 760
+
+    # --- draw everything ---
+    background("navy")
+    circle(star_x, star_y, 14, "gold")
+    rectangle(basket_x - 50, 540, 100, 30, "brown")
+    rectangle(0, 570, 800, 30, "dark green")
+    write("Score: {score}", 20, 20, 24, "white")
+    write("Lives: {lives}", 590, 20, 24, "pink")
+
+    if lives is 0:
+        write("GAME OVER", 260, 260, 48, "red")
+        write("Press space to play again", 200, 330, 24, "white")
+        if key_pressed("space"):
+            set lives to 3
+            set score to 0
+            set speed to 3
+            set star_y to 0
+        else:
+            set star_y to 0
+
+    next_frame()

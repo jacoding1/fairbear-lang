@@ -1,0 +1,45 @@
+# A tiny paint program.
+# Click a color at the top, then hold the mouse button and draw.
+# Press C to clear the page.
+
+# Paint a thick, round line by stamping circles all along it.
+function brush(x1 as Number, y1 as Number, x2 as Number, y2 as Number, color as Text):
+    let steps = max(1, round(distance(x1, y1, x2, y2) / 3))
+    for s from 0 to steps:
+        circle(x1 + (x2 - x1) * s / steps, y1 + (y2 - y1) * s / steps, 6, color)
+
+window(800, 600, "Bear Paint")
+background("white")
+
+let colors = ["black", "red", "orange", "gold", "green", "sky blue", "blue", "purple", "pink", "brown"]
+let current = 1
+let last_x = -1
+let last_y = -1
+
+repeat forever:
+    # the palette
+    rectangle(0, 0, 800, 60, "light gray")
+    for i from 1 to length of colors:
+        rectangle(i * 50 - 40, 10, 40, 40, colors[i])
+    rectangle(current * 50 - 40, 52, 40, 4, "black")
+    write("Press C to clear", 530, 26, 16, "black")
+
+    if mouse_down():
+        if mouse_y() < 60:
+            let picked = floor((mouse_x() + 40) / 50)
+            if picked is at least 1 and picked is at most length of colors:
+                set current to picked
+        else:
+            if last_x is at least 0:
+                brush(last_x, last_y, mouse_x(), mouse_y(), colors[current])
+            else:
+                circle(mouse_x(), mouse_y(), 6, colors[current])
+            set last_x to mouse_x()
+            set last_y to mouse_y()
+    else:
+        set last_x to -1
+
+    if key_pressed("c"):
+        background("white")
+
+    next_frame()

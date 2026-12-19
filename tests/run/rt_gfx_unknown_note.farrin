@@ -1,0 +1,2 @@
+let n = "H4"
+play_note(n, 1)

@@ -1,0 +1,10 @@
+beep(440, 0.5)
+play_note("C4", 0.25)
+play_note("f#3", 0.1)
+play_note("Bb5", 0.1)
+wait(2)
+print rgb(255, 128, 0)
+print rgb(-5, 300, 16)
+print distance(0, 0, 3, 4)
+print distance(1.5, 1.5, 1.5, 1.5)
+print "sounds are silent in tests, and wait doesn't slow them down"
