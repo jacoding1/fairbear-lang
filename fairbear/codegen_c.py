@@ -504,7 +504,7 @@ class CGen:
         self.ind += 1
         self.emit(f"FbTry {tr};")
         self.emit(f"fb_try_push(&{tr});")
-        self.emit(f"if (setjmp({tr}.env) == 0) {{")
+        self.emit(f"if (FB_SETJMP({tr}.env) == 0) {{")
         self.ind += 1
         sc = self.open_scope("try")
         sc.tr = tr

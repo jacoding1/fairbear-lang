@@ -34,6 +34,14 @@
 #include <math.h>
 #include <time.h>
 #include <setjmp.h>
+/* MinGW's setjmp records the frame for a Windows SEH unwind, and GCC 15 at -O2 can make
+ * that unwind loop forever. Fairbear cleans up its own work (the root stack), so a plain
+ * jump is all `try` needs: passing NULL turns the SEH unwind off. */
+#if defined(__MINGW32__) && defined(_WIN64)
+#define FB_SETJMP(b) _setjmp((b), NULL)
+#else
+#define FB_SETJMP(b) setjmp(b)
+#endif
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -1257,7 +1265,7 @@ static wchar_t *fb_wide(const char *s) {           /* UTF-8 -> UTF-16 for Window
 static int fb_path_ok(FbValue path) { return memchr(FB_TEXT(path)->data, 0, (size_t)FB_TEXT(path)->len) == NULL; }
 
 static FILE *fb_fopen(FbValue path, const char *mode) {
-    if (!fb_path_ok(path)) { errno = ENOENT; return NULL; }
+    if (!fb_path_ok(path) || FB_TEXT(path)->len == 0) { errno = ENOENT; return NULL; }   /* "" is never a file */
 #ifdef _WIN32
     {
         wchar_t *p = fb_wide(FB_TEXT(path)->data), *m = fb_wide(mode);
