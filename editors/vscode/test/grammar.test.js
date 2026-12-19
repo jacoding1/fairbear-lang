@@ -54,6 +54,8 @@ const CASES = [
   ['circle(x, 300, 40, "orange")', "circle", "support.function.builtin"],
   ["next_frame()", "next_frame", "support.function.builtin"],
   ['if ages has "Ann":', "has", "keyword.operator"],
+  ["try:", "try", "keyword.control"],
+  ['    fail "bad"', "fail", "keyword.control"],
   ["print keys(ages)", "keys", "support.function.builtin"],
   ["    when Circle(r):", "Circle", "entity.name.type"],
 ];

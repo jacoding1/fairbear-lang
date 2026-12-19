@@ -37,6 +37,11 @@ FOREIGN_WORDS = {
     "import": "To use code from another file, write at the top:  use \"other_file.farrin\"",
     "include": "To use code from another file, write at the top:  use \"other_file.farrin\"",
     "require": "To use code from another file, write at the top:  use \"other_file.farrin\"",
+    "except": "Fairbear catches problems with `try:` and then `if it fails:`.",
+    "catch": "Fairbear catches problems with `try:` and then `if it fails:`.",
+    "finally": "Fairbear has `try:` and `if it fails:`. Code that should always run goes after both.",
+    "raise": "To report a problem yourself, use `fail`, like:  fail \"The age can't be negative.\"",
+    "throw": "To report a problem yourself, use `fail`, like:  fail \"The age can't be negative.\"",
 }
 
 
@@ -309,8 +314,19 @@ class Parser:
                 return self.set_stmt()
             if w == "print":
                 return self.print_stmt()
+            if w == "if" and nxt.is_word("it") and self.peek(2).is_word("fails"):
+                self.error("`if it fails:` goes right after a `try:` block.",
+                           "For example:\n    try:\n        let n = to_number(answer)\n    if it fails:\n"
+                           "        print \"That wasn't a number.\"")
             if w == "if":
                 return self.if_stmt()
+            if w == "try" and nxt.is_op(":"):
+                return self.try_stmt()
+            if w == "fail" and nxt.kind not in ("NEWLINE", "EOF", "DEDENT") and not nxt.is_op("(", "=", ".", "["):
+                self.next()
+                val = self.expression()
+                self.end_of_line()
+                return N.Fail(t.line, t.col, val)
             if w == "while":
                 self.next()
                 cond = self.condition()
@@ -364,6 +380,21 @@ class Parser:
                        tok=t)
         self.end_of_line()
         return N.ExprStmt(t.line, t.col, expr)
+
+    def try_stmt(self) -> N.Try:
+        t = self.next()
+        body = self.block("try")
+        while self.tok.kind == "NEWLINE":
+            self.next()
+        if not (self.tok.is_word("if") and self.peek().is_word("it") and self.peek(2).is_word("fails")):
+            self.error("A `try:` block needs an `if it fails:` part right after it.",
+                       "It says what to do when something goes wrong, for example:\n"
+                       "    if it fails:\n        print \"Something went wrong: {the problem}\"", tok=t)
+        self.next()
+        self.next()
+        self.next()
+        fails = self.block("if it fails")
+        return N.Try(t.line, t.col, body, fails)
 
     def line_has_word(self, word: str) -> bool:
         """Is `word` on the rest of this line, outside any brackets?"""
@@ -846,6 +877,10 @@ class Parser:
                         (nt.kind == "NAME" and (nt.value not in KEYWORDS or nt.value in ("true", "false"))):
                     prompt = self.postfix()
                 return N.Ask(t.line, t.col, kind, prompt)
+            if w == "the" and self.peek().is_word("problem"):
+                self.next()
+                self.next()
+                return N.Problem(t.line, t.col)
             if w == "random" and self.peek().is_word("number") and self.peek(2).is_word("from"):
                 self.next()
                 self.next()

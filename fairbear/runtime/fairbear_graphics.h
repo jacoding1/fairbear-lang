@@ -102,13 +102,7 @@ static uint32_t fb_color(FbValue v, int line) {
         }
         if (i == 7) return c;
     }
-    {
-        char *q = fb_quoted(v);
-        fb_oops(line);
-        fprintf(stderr, "I don't know the color %s. Try a name like \"red\" or \"sky blue\", or rgb(255, 0, 0).\n", q);
-        free(q);
-        exit(1);
-    }
+    fb_fail_quoted(line, "I don't know the color %s. Try a name like \"red\" or \"sky blue\", or rgb(255, 0, 0).", v);
     return 0;
 }
 
@@ -125,13 +119,7 @@ static int fb_key(FbValue v, int line) {
     else if (!strcmp(t, "arrowup")) strcpy(t, "up");
     else if (!strcmp(t, "arrowdown")) strcpy(t, "down");
     for (i = 0; i < FB_NKEYS; i++) if (!strcmp(t, FB_KEY_NAMES[i])) return i;
-    {
-        char *q = fb_quoted(v);
-        fb_oops(line);
-        fprintf(stderr, "I don't know the key %s. Keys are letters, digits, \"left\", \"right\", \"up\", \"down\", \"space\", \"enter\", \"escape\" and \"shift\".\n", q);
-        free(q);
-        exit(1);
-    }
+    fb_fail_quoted(line, "I don't know the key %s. Keys are letters, digits, \"left\", \"right\", \"up\", \"down\", \"space\", \"enter\", \"escape\" and \"shift\".", v);
     return 0;
 }
 
@@ -151,13 +139,7 @@ static double fb_note(FbValue v, int line) {
     midi = (octave + 1) * 12 + step;
     return 440.0 * pow(2.0, (midi - 69) / 12.0);
 bad:
-    {
-        char *q = fb_quoted(v);
-        fb_oops(line);
-        fprintf(stderr, "I don't know the note %s. Notes look like \"C4\", \"F#3\" or \"Bb5\".\n", q);
-        free(q);
-        exit(1);
-    }
+    fb_fail_quoted(line, "I don't know the note %s. Notes look like \"C4\", \"F#3\" or \"Bb5\".", v);
     return 0;
 }
 

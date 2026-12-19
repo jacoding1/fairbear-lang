@@ -33,6 +33,7 @@
 #include <stdarg.h>
 #include <math.h>
 #include <time.h>
+#include <setjmp.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -90,17 +91,6 @@ static void fb_oops(int line) {
     else fprintf(stderr, "Oops! Line %d: ", real);
 }
 
-static void fb_fail(int line, const char *fmt, ...) {
-    va_list ap;
-    fb_oops(line);
-    va_start(ap, fmt);
-    vfprintf(stderr, fmt, ap);
-    va_end(ap);
-    fputc('\n', stderr);
-    fflush(stderr);
-    exit(1);
-}
-
 static void fb_out_of_memory(void) {
     fflush(stdout);
     fprintf(stderr, "Oops! The computer ran out of memory.\n");
@@ -109,6 +99,7 @@ static void fb_out_of_memory(void) {
 
 static void *fb_xmalloc(size_t n) { void *p = malloc(n ? n : 1); if (!p) fb_out_of_memory(); return p; }
 static void *fb_xrealloc(void *p, size_t n) { p = realloc(p, n ? n : 1); if (!p) fb_out_of_memory(); return p; }
+
 
 /* --------------------------------------------------------- basic values */
 static inline FbValue fb_num(int64_t n) { FbValue v; v.k = FB_K_NUM; v.u.n = n; return v; }
@@ -166,6 +157,116 @@ static inline void fb_assign(FbValue *dst, FbValue v) {
 static inline void fb_set_owned(FbValue *dst, FbValue owned) {
     fb_release(*dst);
     *dst = owned;
+}
+
+/* ------------------------------------------------- try / if it fails ---
+ * Every value the program owns (variables, owned temporaries) is listed on
+ * the *root stack*. When something fails inside `try:`, the runtime releases
+ * every root added since that `try` began, then longjmps back to it, so the
+ * abandoned work frees exactly what it owned: no leaks, no dangling values.
+ * Functions containing `try` list all their variables, which also keeps them
+ * in memory (not registers) across setjmp/longjmp. */
+typedef struct FbTry { jmp_buf env; struct FbTry *prev; int64_t roots; int depth; } FbTry;
+static FbTry *fb_try_top = NULL;
+static FbValue **fb_roots = NULL;
+static int64_t fb_nroots = 0, fb_roots_cap = 0;
+static FbValue fb_caught;                 /* the problem text, until `if it fails:` takes it */
+
+static void fb_root(FbValue *v) {
+    if (fb_nroots == fb_roots_cap) {
+        fb_roots_cap = fb_roots_cap ? fb_roots_cap * 2 : 256;
+        fb_roots = (FbValue **)fb_xrealloc(fb_roots, sizeof(FbValue *) * (size_t)fb_roots_cap);
+    }
+    fb_roots[fb_nroots++] = v;
+}
+
+static void fb_try_push(FbTry *t) {
+    t->prev = fb_try_top;
+    t->roots = fb_nroots;
+    t->depth = fb_depth;
+    fb_try_top = t;
+}
+
+static FbValue fb_text_n(const char *s, int64_t len);
+
+static char *fb_vformat(const char *fmt, va_list ap) {
+    va_list ap2;
+    int n;
+    char *p;
+    va_copy(ap2, ap);
+    n = vsnprintf(NULL, 0, fmt, ap2);
+    va_end(ap2);
+    if (n < 0) n = 0;
+    p = (char *)fb_xmalloc((size_t)n + 1);
+    vsnprintf(p, (size_t)n + 1, fmt, ap);
+    return p;
+}
+
+static char *fb_format(const char *fmt, ...) {
+    va_list ap;
+    char *p;
+    va_start(ap, fmt);
+    p = fb_vformat(fmt, ap);
+    va_end(ap);
+    return p;
+}
+
+/* Report a problem (takes ownership of msg): caught by the innermost `try`, or ends the program. */
+static void fb_raise(int line, char *msg) {
+    if (fb_try_top) {
+        FbTry *t = fb_try_top;
+        while (fb_nroots > t->roots) {
+            FbValue *slot = fb_roots[--fb_nroots];
+            FbValue old = *slot;
+            *slot = fb_nothing();
+            fb_release(old);
+        }
+        fb_depth = t->depth;
+        fb_try_top = t->prev;
+        fb_release(fb_caught);
+        fb_caught = fb_text_n(msg, (int64_t)strlen(msg));
+        free(msg);
+        longjmp(t->env, 1);
+    }
+    fb_oops(line);
+    fputs(msg, stderr);
+    fputc('\n', stderr);
+    fflush(stderr);
+    free(msg);
+    exit(1);
+}
+
+static void fb_fail(int line, const char *fmt, ...) {
+    va_list ap;
+    char *m;
+    va_start(ap, fmt);
+    m = fb_vformat(fmt, ap);
+    va_end(ap);
+    fb_raise(line, m);
+}
+
+/* `fail "..."`: the program reports its own problem */
+static void fb_fail_text(FbValue text, int line) {
+    FbText *t = FB_TEXT(text);
+    char *m = (char *)fb_xmalloc((size_t)t->len + 1);
+    memcpy(m, t->data, (size_t)t->len + 1);
+    fb_raise(line, m);
+}
+
+static char *fb_quoted(FbValue v);
+
+/* a message containing a value in quotes, like  I can't turn "abc" into a whole Number. */
+static void fb_fail_quoted(int line, const char *fmt, FbValue v) {
+    char *q = fb_quoted(v);
+    char *m = fb_format(fmt, q ? q : "");
+    free(q);
+    fb_raise(line, m);
+}
+
+static FbValue fb_take_problem(void) {
+    FbValue v = fb_caught;
+    fb_caught = fb_nothing();
+    return v;
 }
 
 /* --------------------------------------------------------------- text */
@@ -605,8 +706,7 @@ static FbDict *fb_dict_mut(FbValue *p) {
 }
 
 static void fb_missing_key(FbValue key, int line) {
-    char *q = fb_quoted(key);
-    fb_fail(line, "There is no %s in this dictionary.", q ? q : "");
+    fb_fail_quoted(line, "There is no %s in this dictionary.", key);
 }
 
 static inline FbValue fb_dict_get(FbValue v, FbValue key, int line) {     /* borrowed */
@@ -1011,25 +1111,15 @@ static int fb_parse_decimal(const char *s, int64_t len, double *out) {
 
 static int64_t fb_to_number(FbValue v, int line) {
     int64_t r;
-    if (!fb_parse_whole(FB_TEXT(v)->data, FB_TEXT(v)->len, &r)) {
-        char *q = fb_quoted(v);
-        fb_oops(line);
-        fprintf(stderr, "I can't turn %s into a whole Number.\n", q);
-        free(q);
-        exit(1);
-    }
+    if (!fb_parse_whole(FB_TEXT(v)->data, FB_TEXT(v)->len, &r))
+        fb_fail_quoted(line, "I can't turn %s into a whole Number.", v);
     return r;
 }
 
 static double fb_to_decimal(FbValue v, int line) {
     double r;
-    if (!fb_parse_decimal(FB_TEXT(v)->data, FB_TEXT(v)->len, &r)) {
-        char *q = fb_quoted(v);
-        fb_oops(line);
-        fprintf(stderr, "I can't turn %s into a Decimal.\n", q);
-        free(q);
-        exit(1);
-    }
+    if (!fb_parse_decimal(FB_TEXT(v)->data, FB_TEXT(v)->len, &r))
+        fb_fail_quoted(line, "I can't turn %s into a Decimal.", v);
     return r;
 }
 
@@ -1117,6 +1207,10 @@ static void fb_init(void) {
 
 static void fb_finish(void) {
     fflush(stdout);
+    fb_release(fb_caught);
+    fb_caught = fb_nothing();
+    free(fb_roots);
+    fb_roots = NULL;
     if (getenv("FAIRBEAR_LEAKCHECK") && fb_live_objects != 0) {
         fprintf(stderr, "fairbear: %lld objects leaked\n", (long long)fb_live_objects);
         exit(3);

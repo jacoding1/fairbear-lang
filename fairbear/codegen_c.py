@@ -79,11 +79,30 @@ def is_obj(t: Optional[Type]) -> bool:
 
 
 class Scope:
-    def __init__(self, kind: str, brk: str = "", cont: str = ""):
-        self.kind = kind            # "func" | "block" | "loop"
+    def __init__(self, kind: str, brk: str = "", cont: str = "", rb: str = ""):
+        self.kind = kind            # "func" | "block" | "loop" | "try"
         self.vars: List[str] = []   # C names that own an object reference
         self.brk = brk
         self.cont = cont
+        self.rb = rb                # C variable: root-stack height when the scope began
+        self.tr = ""                # "try" scopes: the FbTry record to pop on the way out
+
+
+def has_try(body) -> bool:
+    for s in body:
+        if isinstance(s, N.Try):
+            return True
+        for attr in ("body", "else_body", "otherwise", "fails"):
+            sub = getattr(s, attr, None)
+            if isinstance(sub, list) and has_try(sub):
+                return True
+        for _, b in getattr(s, "branches", None) or []:
+            if has_try(b):
+                return True
+        for _, b in getattr(s, "cases", None) or []:
+            if has_try(b):
+                return True
+    return False
 
 
 class CGen:
@@ -96,6 +115,8 @@ class CGen:
         self.scopes: List[Scope] = []
         self.temps: Optional[List[Tuple[str, bool]]] = None
         self.in_main = False
+        self.keep_all = False       # function contains `try`: every variable goes on the root stack
+        self.problems: List[str] = []   # C names of `the problem`, innermost last
 
     # -------------------------------------------------------------- output
     def emit(self, line: str):
@@ -119,11 +140,15 @@ class CGen:
 
     def end_stmt(self, mark: int):
         temps = self.temps or []
-        for name, owned in reversed(temps):
-            if owned:
-                self.emit(f"fb_release({name});")
+        owned = [name for name, o in temps if o]
+        for name in reversed(owned):
+            self.emit(f"fb_release({name});")
+        if owned:
+            self.emit(f"fb_nroots -= {len(owned)};")
         if temps:
             decl = "    " * self.ind + "FbValue " + ", ".join(f"{n} = {{0}}" for n, _ in temps) + ";"
+            if owned:   # owned temporaries are roots: a failure inside `try` releases them
+                decl += " " + " ".join(f"fb_root(&{n});" for n in owned)
             self.lines.insert(mark, decl)
         self.ind -= 1
         self.emit("}")
@@ -147,17 +172,32 @@ class CGen:
 
     def declare_var(self, cname: str, ty: Type):
         self.emit(f"FbValue {cname} = {{0}};")
-        if is_obj(ty):
-            self.scopes[-1].vars.append(cname)
+        if is_obj(ty) or self.keep_all:
+            self.own(cname)
+
+    def own(self, cname: str):
+        """cname owns a reference until its scope ends; list it on the root stack."""
+        self.scopes[-1].vars.append(cname)
+        self.emit(f"fb_root(&{cname});")
+
+    def open_scope(self, kind: str, brk: str = "", cont: str = "") -> Scope:
+        sc = Scope(kind, brk, cont, self.fresh("rb"))
+        self.emit(f"int64_t {sc.rb} = fb_nroots;")
+        self.scopes.append(sc)
+        return sc
 
     def release_scope(self, scope: Scope):
         for v in reversed(scope.vars):
             self.emit(f"fb_release({v});")
+        if scope.rb:
+            self.emit(f"fb_nroots = {scope.rb};")
+        if scope.tr:
+            self.emit(f"fb_try_top = {scope.tr}.prev;")
 
     def block(self, body: List[N.Stmt], pre=None):
         self.emit("{")
         self.ind += 1
-        self.scopes.append(Scope("block"))
+        self.open_scope("block")
         if pre:
             pre()
         for s in body:
@@ -200,9 +240,10 @@ class CGen:
         return p
 
     def owned_value(self, e: N.Expr) -> str:
+        """An owned copy of the value, held in a root temporary until it's handed over."""
         v = self.expr(e)
-        o = self.fresh("o")
-        self.emit(f"FbValue {o} = {v};")
+        o = self.temp(True, e.ty)
+        self.emit(f"{o} = {v};")
         self.emit(f"fb_retain({o});")
         return o
 
@@ -211,6 +252,7 @@ class CGen:
         o = self.owned_value(s.value)
         p = self.place(s.target, s.line, create=True)
         self.emit(f"fb_set_owned({p}, {o});")
+        self.emit(f"{o} = fb_nothing();")      # handed over
         self.end_stmt(mark)
 
     def s_AddTo(self, s: N.AddTo):
@@ -218,6 +260,7 @@ class CGen:
         o = self.owned_value(s.value)
         p = self.place(s.target, s.line)
         self.emit(f"fb_list_push_owned({p}, {o});")
+        self.emit(f"{o} = fb_nothing();")      # handed over
         self.end_stmt(mark)
 
     def s_Remove(self, s: N.Remove):
@@ -231,7 +274,6 @@ class CGen:
             p = self.place(s.target, s.line)
             fn = "fb_dict_remove" if getattr(s, "dict_ty", None) is not None else "fb_list_remove_value"
             self.emit(f"{fn}({p}, {o});")
-            self.emit(f"fb_release({o});")
         self.end_stmt(mark)
 
     def s_ListOp(self, s: N.ListOp):
@@ -285,9 +327,7 @@ class CGen:
             self.emit("}")
 
     def loop_scope(self) -> Scope:
-        sc = Scope("loop", self.fresh("brk"), self.fresh("cont"))
-        self.scopes.append(sc)
-        return sc
+        return self.open_scope("loop", self.fresh("brk"), self.fresh("cont"))
 
     def loop_body(self, sc: Scope, body, pre=None):
         self.emit("{")
@@ -341,6 +381,8 @@ class CGen:
         var = "v_" + mangle(s.var)
         self.emit(f"int64_t {a} = 0, {b} = 0, {i};")
         self.emit(f"FbValue {var} = {{0}};")
+        if self.keep_all:
+            self.own(var)
         mark = self.begin_stmt(s.line)
         va = self.expr(s.start)
         self.emit(f"{a} = FB_N({va});")
@@ -364,7 +406,8 @@ class CGen:
         self.emit(f"FbValue {it} = {{0}};")
         self.emit(f"FbValue {var} = {{0}};")
         self.emit(f"int64_t {i};")
-        sc.vars.extend([it, var])
+        self.own(it)
+        self.own(var)
         mark = self.begin_stmt(s.line)
         v = self.expr(s.iterable)
         if s.iterable.ty is TEXT:
@@ -381,11 +424,10 @@ class CGen:
     def s_Match(self, s: N.Match):
         self.emit("{")
         self.ind += 1
-        sc = Scope("block")
-        self.scopes.append(sc)
+        sc = self.open_scope("block")
         m = self.fresh("m")
         self.emit(f"FbValue {m} = {{0}};")
-        sc.vars.append(m)
+        self.own(m)
         mark = self.begin_stmt(s.line)
         v = self.expr(s.subject)
         self.emit(f"fb_assign(&{m}, {v});")
@@ -449,6 +491,47 @@ class CGen:
             if sc.kind == "loop":
                 return sc
         raise AssertionError("stop outside loop")
+
+    def s_Try(self, s: N.Try):
+        tr = self.fresh("tr")
+        self.emit("{")
+        self.ind += 1
+        self.emit(f"FbTry {tr};")
+        self.emit(f"fb_try_push(&{tr});")
+        self.emit(f"if (setjmp({tr}.env) == 0) {{")
+        self.ind += 1
+        sc = self.open_scope("try")
+        sc.tr = tr
+        for st in s.body:
+            self.stmt(st)
+        self.scopes.pop()
+        self.release_scope(sc)            # also pops the try record
+        self.ind -= 1
+        self.emit("} else {")             # the runtime already released the abandoned work
+        self.ind += 1
+        fs = self.open_scope("block")
+        pv = self.fresh("pr")
+        self.emit(f"FbValue {pv} = fb_take_problem();")
+        self.own(pv)
+        self.problems.append(pv)
+        for st in s.fails:
+            self.stmt(st)
+        self.problems.pop()
+        self.scopes.pop()
+        self.release_scope(fs)
+        self.ind -= 1
+        self.emit("}")
+        self.ind -= 1
+        self.emit("}")
+
+    def s_Fail(self, s: N.Fail):
+        mark = self.begin_stmt(s.line)
+        v = self.expr(s.value)
+        self.emit(f"fb_fail_text({v}, {s.line});")
+        self.end_stmt(mark)
+
+    def e_Problem(self, e: N.Problem):
+        return self.problems[-1]
 
     def s_Stop(self, s):
         loop = self.innermost_loop()
@@ -729,15 +812,17 @@ class CGen:
         params = ", ".join(f"FbValue v_{mangle(p.name)}" for p in f.params) or "void"
         self.emit(f"static FbValue f_{mangle(f.name)}({params}) {{")
         self.ind += 1
-        sc = Scope("func")
-        self.scopes = [sc]
-        self.in_main = False
         self.emit(f"fb_enter({c_string(f.name)}, {f.line});")
+        self.scopes = []
+        self.keep_all = has_try(f.body)
+        sc = self.open_scope("func")
+        self.in_main = False
         for p, pt in zip(f.params, sig.params):
+            cname = f"v_{mangle(p.name)}"
             if is_obj(pt):
-                cname = f"v_{mangle(p.name)}"
                 self.emit(f"fb_retain({cname});")
-                sc.vars.append(cname)
+            if is_obj(pt) or self.keep_all:
+                self.own(cname)
         for s in f.body:
             self.stmt(s)
         self.release_scope(sc)
@@ -750,8 +835,9 @@ class CGen:
     def main(self):
         self.emit("static void fb_program(void) {")
         self.ind += 1
-        sc = Scope("func")
-        self.scopes = [sc]
+        self.scopes = []
+        self.keep_all = has_try(self.prog.main)
+        sc = self.open_scope("func")
         self.in_main = True
         for s in self.prog.main:
             self.stmt(s)

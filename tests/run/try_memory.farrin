@@ -1,0 +1,99 @@
+# Failures that abandon work holding lists, dictionaries and text
+# must free all of it. The test runner checks that nothing leaks.
+
+structure Bag:
+    name as Text
+    items as list of Text
+    counts as dictionary of Text to Number
+
+function build_and_break(n as Number) -> Number:
+    let words = []
+    let seen = {}
+    for i from 1 to n:
+        add "word {i}" to words
+        set seen["w{i}"] to i
+    let bag = Bag("bag {n}", words, seen)
+    add "extra" to bag.items
+    return deeper(bag, n)
+
+function deeper(b as Bag, n as Number) -> Number:
+    let copy = b
+    set copy.counts["new"] to 1
+    if n mod 3 is 0:
+        return length of copy.items[n + 100]    # fails: no such item
+    if n mod 3 is 1:
+        return copy.counts["missing {n}"]       # fails: no such key
+    fail "custom problem {n} in {copy.name}"
+
+let caught = 0
+let rounds = 0
+for round from 1 to 2000:
+    try:
+        let x = build_and_break(round mod 7 + 1)
+        print "not reached {x}"
+    if it fails:
+        increase caught by 1
+    increase rounds by 1
+print "{caught} of {rounds} caught"
+
+# a failure in the middle of an assignment: the new value must be freed
+let keep = ["a"]
+let table = {"k": ["v"]}
+repeat 500 times:
+    try:
+        set keep[5] to ["big", "list", "value"][1] + "!"
+    if it fails:
+        skip
+try:
+    set table["nope"][1] to "x"
+if it fails:
+    print the problem
+print keep
+print table
+
+# leaving try with return / stop / skip must pop it properly
+function first_number(texts as list of Text) -> Number:
+    for each t in texts:
+        try:
+            let n = to_number(t)
+            return n
+        if it fails:
+            skip
+    return -1
+
+print first_number(["x", "y", "42", "7"])
+print first_number(["x"])
+
+let total = 0
+for i from 1 to 20000:
+    try:
+        if i is 15000:
+            stop
+        if i mod 2 is 0:
+            skip
+        increase total by to_number("{i}")
+    if it fails:
+        print "never"
+print total
+
+# the problem outlives nested tries; tries inside if-it-fails
+try:
+    fail "outer"
+if it fails:
+    let saved = the problem
+    try:
+        fail "inner " + saved
+    if it fails:
+        print the problem
+    print saved
+    print the problem
+
+# numbers changed inside try keep their values after a failure
+let counter = 0
+let label = "start"
+try:
+    increase counter by 5
+    set label to "changed"
+    let boom = [1][2]
+if it fails:
+    print "{counter} {label}"

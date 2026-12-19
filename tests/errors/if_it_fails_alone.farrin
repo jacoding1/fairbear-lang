@@ -1,0 +1,3 @@
+print 1
+if it fails:
+    print 2

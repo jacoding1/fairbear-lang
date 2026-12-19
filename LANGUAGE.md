@@ -302,6 +302,43 @@ match ask "Continue?":
         print "Please say yes or no"
 ```
 
+## 12b. When something goes wrong: try / if it fails
+
+Some things can go wrong while a program runs: the user types `abc` where a
+number should go, a list doesn't have item 10, a key isn't in a dictionary.
+Normally that stops the program with a message. To handle it yourself, put
+the risky part in `try:` and say what to do in `if it fails:`.
+
+```fairbear
+let answer = "abc"
+try:
+    let age = to_number(answer)
+    print "Next year you'll be {age + 1}"
+if it fails:
+    print "Hmm: {the problem}"        # Hmm: I can't turn "abc" into a whole Number.
+```
+
+* `the problem` is a Text saying what went wrong. It exists inside `if it fails:`.
+* If anything in the `try:` part fails, Fairbear skips the rest of it and runs
+  `if it fails:`. Changes made before the failure stay.
+* Use `fail "message"` to report a problem of your own. It can be caught the
+  same way, or it ends the program with your message:
+
+```fairbear
+function check_age(age as Number) -> Number:
+    if age < 0:
+        fail "An age can't be negative."
+    return age
+
+try:
+    print check_age(-5)
+if it fails:
+    print the problem                 # An age can't be negative.
+```
+
+There is no way to ignore a problem silently: every `try:` must say what to do
+`if it fails:`.
+
 ## 13. Built-in functions
 
 | Function | Gives back |

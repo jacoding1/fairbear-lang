@@ -64,6 +64,11 @@ class ListLit(Expr):
 
 
 @dataclass
+class Problem(Expr):
+    """`the problem`: what went wrong, inside `if it fails:`."""
+
+
+@dataclass
 class DictLit(Expr):
     keys: List[Expr]
     values: List[Expr]
@@ -216,6 +221,17 @@ class Return(Stmt):
 @dataclass
 class Stop(Stmt):
     pass
+
+
+@dataclass
+class Try(Stmt):
+    body: List[Stmt]
+    fails: List[Stmt]               # the `if it fails:` block
+
+
+@dataclass
+class Fail(Stmt):
+    value: Expr                     # the problem, as Text
 
 
 @dataclass

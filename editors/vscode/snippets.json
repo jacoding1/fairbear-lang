@@ -1,57 +1,113 @@
 {
   "if": {
     "prefix": "if",
-    "body": ["if ${1:score} is ${2:10}:", "    $0"],
+    "body": [
+      "if ${1:score} is ${2:10}:",
+      "    $0"
+    ],
     "description": "Do something only when a condition is true"
   },
   "if else": {
     "prefix": "ifelse",
-    "body": ["if ${1:score} is at least ${2:10}:", "    ${3:print \"yes\"}", "else:", "    ${4:print \"no\"}"],
+    "body": [
+      "if ${1:score} is at least ${2:10}:",
+      "    ${3:print \"yes\"}",
+      "else:",
+      "    ${4:print \"no\"}"
+    ],
     "description": "Choose between two things"
   },
   "repeat": {
     "prefix": "repeat",
-    "body": ["repeat ${1:3} times:", "    $0"],
+    "body": [
+      "repeat ${1:3} times:",
+      "    $0"
+    ],
     "description": "Do something a number of times"
   },
   "for": {
     "prefix": "for",
-    "body": ["for ${1:i} from ${2:1} to ${3:10}:", "    $0"],
+    "body": [
+      "for ${1:i} from ${2:1} to ${3:10}:",
+      "    $0"
+    ],
     "description": "Count from one number to another"
   },
   "for each": {
     "prefix": "foreach",
-    "body": ["for each ${1:item} in ${2:my_list}:", "    $0"],
+    "body": [
+      "for each ${1:item} in ${2:my_list}:",
+      "    $0"
+    ],
     "description": "Go through every item in a list"
   },
   "while": {
     "prefix": "while",
-    "body": ["while ${1:lives} is greater than ${2:0}:", "    $0"],
+    "body": [
+      "while ${1:lives} is greater than ${2:0}:",
+      "    $0"
+    ],
     "description": "Keep going while a condition is true"
   },
   "function": {
     "prefix": "function",
-    "body": ["function ${1:name}(${2:input} as ${3:Number}) -> ${4:Number}:", "    $0"],
+    "body": [
+      "function ${1:name}(${2:input} as ${3:Number}) -> ${4:Number}:",
+      "    $0"
+    ],
     "description": "Make a function that gives back a value"
   },
   "structure": {
     "prefix": "structure",
-    "body": ["structure ${1:Pet}:", "    ${2:name} as ${3:Text}", "    $0"],
+    "body": [
+      "structure ${1:Pet}:",
+      "    ${2:name} as ${3:Text}",
+      "    $0"
+    ],
     "description": "Make your own type that groups values"
   },
   "enum": {
     "prefix": "enum",
-    "body": ["enum ${1:Light}:", "    ${2:Red}", "    ${3:Green}"],
+    "body": [
+      "enum ${1:Light}:",
+      "    ${2:Red}",
+      "    ${3:Green}"
+    ],
     "description": "Make a type that is one of several kinds"
   },
   "match": {
     "prefix": "match",
-    "body": ["match ${1:value}:", "    when ${2:Something}:", "        $0", "    otherwise:", "        ${3:print \"something else\"}"],
+    "body": [
+      "match ${1:value}:",
+      "    when ${2:Something}:",
+      "        $0",
+      "    otherwise:",
+      "        ${3:print \"something else\"}"
+    ],
     "description": "Choose what to do for each possibility"
   },
   "ask": {
     "prefix": "ask",
-    "body": ["let ${1:name} = ask \"${2:What is your name?}\""],
+    "body": [
+      "let ${1:name} = ask \"${2:What is your name?}\""
+    ],
     "description": "Ask the user to type something"
+  },
+  "try / if it fails": {
+    "prefix": "try",
+    "body": [
+      "try:",
+      "\t${1:let n = to_number(answer)}",
+      "if it fails:",
+      "\tprint \"${2:Something went wrong}: {the problem}\""
+    ],
+    "description": "Run something that might fail, and say what to do if it does"
+  },
+  "dictionary": {
+    "prefix": "dict",
+    "body": [
+      "let ${1:ages} = {\"${2:Ann}\": ${3:9}}"
+    ],
+    "description": "A dictionary: look values up by key"
   }
 }

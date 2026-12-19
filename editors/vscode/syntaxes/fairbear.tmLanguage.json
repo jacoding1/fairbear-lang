@@ -93,7 +93,7 @@
     },
     "keyword-control": {
       "name": "keyword.control.fairbear",
-      "match": "\\b(if|else|while|repeat|times|forever|each|in|from|to|down|return|stop|skip|match|when|otherwise|program)\\b"
+      "match": "\\b(if|else|while|repeat|times|forever|each|in|from|to|down|return|stop|skip|match|when|otherwise|program|try|fail|if it fails|the problem)\\b"
     },
     "keyword-declaration": {
       "name": "storage.type.fairbear",

@@ -1,0 +1,31 @@
+function check_age(age as Number) -> Number:
+    if age < 0:
+        fail "An age can't be negative, but this one is {age}."
+    return age
+
+for each answer in ["12", "abc", "-3", "7"]:
+    try:
+        let n = to_number(answer)
+        print "Next year: {check_age(n) + 1}"
+    if it fails:
+        print "Problem: {the problem}"
+
+let scores = [1, 2, 3]
+try:
+    print scores[10]
+if it fails:
+    print the problem
+    try:
+        print {"a": 1}["b"]
+    if it fails:
+        print "inner: {the problem}"
+    print "back to: {the problem}"
+
+function deep(n as Number) -> Number:
+    return deep(n + 1)
+
+try:
+    print deep(1)
+if it fails:
+    print "caught deep recursion"
+print "still running"

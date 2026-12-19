@@ -1,0 +1,6 @@
+function f() -> Text:
+    return the problem
+try:
+    print 1
+if it fails:
+    print f()

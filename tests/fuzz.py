@@ -153,7 +153,7 @@ class Gen:
 
     def stmt(self, depth=0):
         r = self.r
-        k = r.randint(0, 17)
+        k = r.randint(0, 18)
         if k <= 2 or not any(self.vars.values()):
             t = r.choice(TYPES)
             v = self.name()
@@ -246,6 +246,22 @@ class Gen:
                 self.ind -= 1
         elif k == 15:
             self.emit(f"print {self.expr(r.choice(TYPES))}")
+        elif k == 17 and depth < 3:
+            self.emit("try:")
+            self.block(depth, loop_exits=bool(self.loop))
+            if r.random() < 0.6:   # make it fail somewhere inside, after some work
+                self.ind += 1
+                self.emit(r.choice([f"print ({self.expr('LN')})[{r.randint(1, 6)}]",
+                                    f'fail "boom {{{self.expr("N")}}}"',
+                                    f"print to_number({self.expr('T')})",
+                                    f"print ({self.expr('D')})[{r.choice(KEYS)}]"]))
+                self.ind -= 1
+            self.emit("if it fails:")
+            self.ind += 1
+            self.emit("print the problem")
+            self.ind -= 1
+            if r.random() < 0.5:
+                self.block(depth)
         elif k == 16 and self.loop:
             self.emit(r.choice(["stop", "skip"]))
         else:

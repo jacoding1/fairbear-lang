@@ -1,0 +1,9 @@
+Next year: 13
+Problem: I can't turn "abc" into a whole Number.
+Problem: An age can't be negative, but this one is -3.
+Next year: 8
+You asked for item 10, but the list only has 3 items.
+inner: There is no "b" in this dictionary.
+back to: You asked for item 10, but the list only has 3 items.
+caught deep recursion
+still running

@@ -100,9 +100,9 @@ built-in interpreter. Both always give exactly the same results.
 
 ## Editor support (VS Code)
 
-Download `fairbear-0.2.0.vsix` from the [latest release](https://github.com/jacoding1/fairbear-lang/releases/latest)
+Download `fairbear-0.3.0.vsix` from the [latest release](https://github.com/jacoding1/fairbear-lang/releases/latest)
 and install it from the Extensions panel (`...` > *Install from VSIX*), or run
-`code --install-extension fairbear-0.2.0.vsix`. (To build it yourself: `cd editors/vscode && npm run package`.) You get:
+`code --install-extension fairbear-0.3.0.vsix`. (To build it yourself: `cd editors/vscode && npm run package`.) You get:
 
 - syntax colors (including code inside `{braces}` in text) and smart indentation after `:`
 - **friendly errors as you type**: the same messages and hints, underlined in your code

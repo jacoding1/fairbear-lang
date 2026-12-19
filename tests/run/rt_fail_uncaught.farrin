@@ -1,0 +1,7 @@
+function check(age as Number):
+    if age < 0:
+        fail "Ages can't be negative ({age})."
+check(5)
+print "ok"
+check(-2)
+print "never"

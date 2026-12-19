@@ -277,6 +277,7 @@ class Interpreter:
         self.inp = inp or sys.stdin
         self.funcs = {f.name: f for f in prog.functions}
         self.depth = 0
+        self.problems: List[str] = []      # what went wrong, for `the problem` in `if it fails:`
         seed = os.environ.get("FAIRBEAR_SEED")
         if seed is not None and seed.strip().lstrip("-").isdigit():
             self.rng = int(seed) & MASK
@@ -488,6 +489,26 @@ class Interpreter:
         if s.value is None and getattr(self, "depth", 0) == 0:
             raise EndProgram()
         raise ReturnSignal(None if s.value is None else self.eval(s.value, f))
+
+    def s_Try(self, s: N.Try, f):
+        depth = self.depth
+        try:
+            self.exec_block(s.body, f)
+            return
+        except FairbearRuntimeError as err:
+            self.depth = depth            # calls that were cut short
+            problem = err.message
+        self.problems.append(problem)
+        try:
+            self.exec_block(s.fails, f)
+        finally:
+            self.problems.pop()
+
+    def s_Fail(self, s: N.Fail, f):
+        self.fail(s, self.eval(s.value, f))
+
+    def e_Problem(self, e, f):
+        return self.problems[-1]
 
     def s_Stop(self, s, f):
         raise StopSignal()

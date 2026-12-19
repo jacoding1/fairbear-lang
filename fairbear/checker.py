@@ -101,6 +101,7 @@ class Checker:
         self.func_name = ""
         self.uses_gfx = self.uses_window = self.uses_sound = False
         self.holes: List[Hole] = []        # types still to be worked out, like the items of `[]`
+        self.fails_depth = 0               # inside `if it fails:`, where `the problem` exists
 
     # --------------------------------------------------------- reporting
     def err(self, node, msg: str, hint: str = None, code: str = "FB200", length: int = 1):
@@ -282,6 +283,7 @@ class Checker:
 
     # ----------------------------------------------------------- functions
     def check_function(self, f: N.FuncDef, sig: FuncSig):
+        self.fails_depth = 0
         self.in_function = True
         self.func_name = f.name
         self.ret_type = sig.ret
@@ -299,7 +301,9 @@ class Checker:
 
     def always_returns(self, body: List[N.Stmt]) -> bool:
         for s in body:
-            if isinstance(s, N.Return):
+            if isinstance(s, (N.Return, N.Fail)):
+                return True
+            if isinstance(s, N.Try) and self.always_returns(s.body) and self.always_returns(s.fails):
                 return True
             if isinstance(s, N.If) and s.else_body is not None:
                 if all(self.always_returns(b) for _, b in s.branches) and self.always_returns(s.else_body):
@@ -316,6 +320,8 @@ class Checker:
     def has_stop(self, body: List[N.Stmt]) -> bool:
         for s in body:
             if isinstance(s, N.Stop):
+                return True
+            if isinstance(s, N.Try) and (self.has_stop(s.body) or self.has_stop(s.fails)):
                 return True
             if isinstance(s, N.If):
                 if any(self.has_stop(b) for _, b in s.branches) or (s.else_body and self.has_stop(s.else_body)):
@@ -630,6 +636,19 @@ class Checker:
             return
         self.check_expr(s.value, self.ret_type)
         s.value = self.coerce(s.value, self.ret_type, "the value given back")
+
+    def stmt_Try(self, s: N.Try):
+        self.check_block(s.body)
+        self.fails_depth += 1
+        self.check_block(s.fails)
+        self.fails_depth -= 1
+
+    def stmt_Fail(self, s: N.Fail):
+        t = self.check_expr(s.value)
+        if t is NOTHING:
+            self.err(s.value, "This doesn't give back a value, so it can't describe the problem.")
+        elif t is not None:
+            s.value = self.to_text(s.value)
 
     def stmt_Stop(self, s):
         if self.loop_depth == 0:
@@ -971,6 +990,12 @@ class Checker:
             if t is not None and t is not NOTHING:
                 e.prompt = self.to_text(e.prompt)
         return {"text": TEXT, "number": NUMBER, "decimal": DECIMAL}[e.kind]
+
+    def expr_Problem(self, e: N.Problem, exp):
+        if self.fails_depth == 0:
+            self.err(e, "`the problem` only exists inside an `if it fails:` block.",
+                     "It's the message saying what went wrong in the `try:` block.", "FB270", len("the problem"))
+        return TEXT
 
     def expr_Random(self, e: N.Random, exp):
         self.expect(e.low, NUMBER, "The lowest random number")
