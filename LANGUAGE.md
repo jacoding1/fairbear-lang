@@ -268,6 +268,7 @@ match ask "Continue?":
 | `uppercase(t)`, `lowercase(t)`, `trim(t)` | changed text |
 | `split(text, ",")` | a list of Text |
 | `join(list, ", ")` | one Text |
+| `decimals(x, 2)` | Text with exactly 2 decimal places: `decimals(3.5, 2)` is `"3.50"` (halves round up, like `round`) |
 | `random number from 1 to 6` | a random whole Number |
 
 Set the environment variable `FAIRBEAR_SEED` to get the same "random"

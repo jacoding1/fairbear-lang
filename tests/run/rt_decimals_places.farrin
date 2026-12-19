@@ -1,0 +1,1 @@
+print decimals(1.5, 25)

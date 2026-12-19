@@ -690,6 +690,78 @@ static FbValue fb_join(FbValue list, FbValue sep) {
     return r;
 }
 
+static FbValue fb_decimals(double d, int64_t places, int line) {
+    char s[400];
+    int i, nonzero = 0;
+    if (places < 0 || places > 20) fb_fail(line, "decimals(...) can show 0 to 20 decimal places, not %lld.", (long long)places);
+    if (d != d || d == HUGE_VAL || d == -HUGE_VAL) {
+        FbBuf b = {0, 0, 0};
+        FbValue t;
+        fb_fmt_decimal(&b, d);
+        t = fb_text_n(b.p, (int64_t)b.len);
+        free(b.p);
+        return t;
+    }
+    {
+        /* Same algorithm as decimals_text() in interpreter.py: round the
+         * shortest printed form, halves away from zero, using digit strings. */
+        char digits[32], *r, *out;
+        int neg = d < 0, nd = 0, p, exp = 0, k, len, intlen;
+        double a = neg ? -d : d;
+        FbValue t;
+        if (a == 0) { digits[0] = '0'; nd = 1; }
+        else {
+            char *e;
+            for (p = 14; p <= 16; p++) {
+                snprintf(s, sizeof s, "%.*e", p, a);
+                if (strtod(s, NULL) == a) break;
+            }
+            e = strchr(s, 'e');
+            exp = atoi(e + 1);
+            for (i = 0; s + i < e; i++) if (s[i] != '.') digits[nd++] = s[i];
+            while (nd > 1 && digits[nd - 1] == '0') nd--;
+        }
+        k = exp + 1 + (int)places;
+        len = (k > 0 ? k : 1) + 1;                       /* room for a carry */
+        if (len < (int)places + 1) len = (int)places + 1;
+        r = (char *)fb_xmalloc((size_t)len + 2);
+        if (k <= 0) {
+            r[0] = (k == 0 && digits[0] >= '5') ? '1' : '0';
+            len = 1;
+        } else if (k >= nd) {
+            memcpy(r, digits, (size_t)nd);
+            memset(r + nd, '0', (size_t)(k - nd));
+            len = k;
+        } else {
+            memcpy(r, digits, (size_t)k);
+            len = k;
+            if (digits[k] >= '5') {
+                int j = k - 1;
+                while (j >= 0 && r[j] == '9') { r[j] = '0'; j--; }
+                if (j >= 0) r[j]++;
+                else { memmove(r + 1, r, (size_t)len); r[0] = '1'; len++; }
+            }
+        }
+        if (len < (int)places + 1) {                     /* pad with leading zeros */
+            int pad = (int)places + 1 - len;
+            memmove(r + pad, r, (size_t)len);
+            memset(r, '0', (size_t)pad);
+            len += pad;
+        }
+        intlen = len - (int)places;
+        out = (char *)fb_xmalloc((size_t)len + 3);
+        p = 0;
+        for (i = 0; i < len; i++) if (r[i] != '0') nonzero = 1;
+        if (neg && nonzero) out[p++] = '-';
+        memcpy(out + p, r, (size_t)intlen); p += intlen;
+        if (places) { out[p++] = '.'; memcpy(out + p, r + intlen, (size_t)places); p += (int)places; }
+        t = fb_text_n(out, p);
+        free(r);
+        free(out);
+        return t;
+    }
+}
+
 static int fb_parse_whole(const char *s, int64_t len, int64_t *out) {
     int64_t a = 0, b = len, i;
     int neg = 0;

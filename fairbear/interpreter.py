@@ -176,6 +176,48 @@ def parse_decimal(s: str):
     return float(t)
 
 
+def decimals_text(d: float, places: int) -> str:
+    """Show d with exactly `places` decimals, rounding the number *as Fairbear
+    prints it* (2.675 -> "2.68"), halves away from zero. Pure digit-string
+    arithmetic, mirrored exactly by fb_decimals() in the C runtime."""
+    if d != d or d in (math.inf, -math.inf):
+        return fmt_decimal(d)
+    neg = d < 0
+    a = -d if neg else d
+    if a == 0:
+        digits, exp = "0", 0
+    else:
+        for p in (14, 15, 16):            # shortest form that reads back exactly
+            s = "%.*e" % (p, a)
+            if float(s) == a:
+                break
+        mant, e_part = s.split("e")
+        digits = mant.replace(".", "").rstrip("0") or "0"
+        exp = int(e_part)
+    k = exp + 1 + places                  # how many digits to keep
+    if k <= 0:
+        r = "1" if (k == 0 and digits[0] >= "5") else "0"
+    elif k >= len(digits):
+        r = digits + "0" * (k - len(digits))
+    else:
+        r = list(digits[:k])
+        if digits[k] >= "5":              # round half away from zero, with carry
+            i = k - 1
+            while i >= 0 and r[i] == "9":
+                r[i] = "0"
+                i -= 1
+            if i >= 0:
+                r[i] = chr(ord(r[i]) + 1)
+            else:
+                r.insert(0, "1")
+        r = "".join(r)
+    r = r.rjust(places + 1, "0")
+    out = r[:len(r) - places] + ("." + r[len(r) - places:] if places else "")
+    if neg and any(c not in "0." for c in out):
+        out = "-" + out
+    return out
+
+
 def round_half_away(d: float) -> int:
     """Round half away from zero, exactly like C's round()."""
     if d >= 0:
@@ -685,6 +727,11 @@ class Interpreter:
             return FbList(text.split(sep))
         if name == "join":
             return args[1].join(args[0].items)
+        if name == "decimals":
+            d, places = args
+            if places < 0 or places > 20:
+                self.fail(e, f"decimals(...) can show 0 to 20 decimal places, not {places}.")
+            return decimals_text(d, places)
         raise AssertionError(name)
 
 

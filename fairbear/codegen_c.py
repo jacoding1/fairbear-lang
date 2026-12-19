@@ -655,6 +655,8 @@ class CGen:
             return self.set_temp(f"fb_trim({args[0]})", True, TEXT)
         if name == "split":
             return self.set_temp(f"fb_split({args[0]}, {args[1]})", True, e.ty)
+        if name == "decimals":
+            return self.set_temp(f"fb_decimals(FB_D({args[0]}), FB_N({args[1]}), {line})", True, TEXT)
         if name == "join":
             return self.set_temp(f"fb_join({args[0]}, {args[1]})", True, TEXT)
         raise AssertionError(name)

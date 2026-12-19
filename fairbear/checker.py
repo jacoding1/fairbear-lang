@@ -34,6 +34,7 @@ BUILTINS = {
     "trim": "trim(text) removes spaces from both ends",
     "split": "split(text, separator) cuts text into a list of Text",
     "join": "join(list, separator) glues a list of Text together",
+    "decimals": "decimals(x, places) shows a number with exactly that many decimal places: decimals(3.5, 2) is \"3.50\"",
 }
 
 TYPE_HINTS = {
@@ -1014,12 +1015,12 @@ class Checker:
     def builtin_call(self, e: N.Call, name: str):
         e.kind = "builtin"
         e.builtin = name
-        arity = {"min": 2, "max": 2, "power": 2, "split": 2, "join": 2}.get(name, 1)
+        arity = {"min": 2, "max": 2, "power": 2, "split": 2, "join": 2, "decimals": 2}.get(name, 1)
         if len(e.args) != arity:
             self.err(e, f"'{name}' needs {arity} input(s), but got {len(e.args)}.", BUILTINS[name], "FB250", len(name))
             for a in e.args:
                 self.check_expr(a)
-            return NUMBER if name not in ("to_text", "uppercase", "lowercase", "trim", "join") else TEXT
+            return NUMBER if name not in ("to_text", "uppercase", "lowercase", "trim", "join", "decimals") else TEXT
         ts = [self.check_expr(a) for a in e.args]
         if any(t is None for t in ts):
             return None
@@ -1081,6 +1082,14 @@ class Checker:
                 if ts[i] is not TEXT:
                     bad(i, "Text")
             return ListType(TEXT)
+        if name == "decimals":
+            if not ts[0].is_numeric:
+                bad(0, "a number")
+            else:
+                e.args[0] = self.coerce(e.args[0], DECIMAL, "")
+            if ts[1] is not NUMBER:
+                bad(1, "a whole Number of decimal places")
+            return TEXT
         if name == "join":
             if not same(ts[0], ListType(TEXT)):
                 bad(0, "a list of Text")
