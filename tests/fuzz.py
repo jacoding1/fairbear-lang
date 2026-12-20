@@ -135,6 +135,7 @@ class Gen:
         elif t == "P":
             opts = [lambda: f"Pair({self.expr('N', d + 1)}, {self.expr('LN', d + 1)}, {self.expr('T', d + 1)})" if deep
                     else 'Pair(1, [1], "p")',
+                    lambda: f"Pair(tag: {self.expr('T', d + 1)}, a: {self.small()})" if deep else "Pair(b: [])",
                     lambda: f"bump({self.expr('P', d + 1)})" if deep else "Pair()"]
         elif t == "O":
             opts = [lambda: f"Some({self.expr('LN', d + 1)})" if deep else "Empty",
@@ -280,7 +281,8 @@ class Gen:
             self.emit(r.choice(["stop", "skip"]))
         else:
             t = r.choice(TYPES)
-            self.emit(f"print {self.expr(t)}")
+            suffix = f", {self.small()}" if r.random() < 0.4 else ""
+            self.emit(f"print {self.expr(t)}{suffix}")
 
     def block(self, depth, loop_exits=False):
         self.ind += 1

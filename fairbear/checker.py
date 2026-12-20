@@ -127,6 +127,7 @@ class Checker:
         self.scopes: List[Dict[str, Type]] = []
         self.ret_type: Optional[Type] = None
         self.in_function = False
+        self.in_test = False
         self.loop_depth = 0
         self.func_name = ""
         self.uses_gfx = self.uses_window = self.uses_sound = False
@@ -211,7 +212,12 @@ class Checker:
         self.func_name = ""
         self.scopes = [{}]
         self.check_block(prog.main, new_scope=False)
-        if not prog.main and not self.errors:
+        self.in_test = True
+        for test in prog.tests:
+            self.scopes = [{}]
+            self.check_block(test.body, new_scope=False)
+        self.in_test = False
+        if not prog.main and not prog.tests and not self.errors:
             self.err(prog, "This program doesn't do anything yet.",
                      "Try adding a line like:  print \"Hello!\"")
         for h in self.holes:
@@ -681,6 +687,11 @@ class Checker:
         self.fails_depth += 1
         self.check_block(s.fails)
         self.fails_depth -= 1
+
+    def stmt_Expect(self, s: N.Expect):
+        if not self.in_test:
+            self.err(s, '`expect` belongs inside a `test "name":` block.')
+        self.check_cond(s.cond, "expect")
 
     def stmt_Fail(self, s: N.Fail):
         t = self.check_expr(s.value)
@@ -1165,6 +1176,10 @@ class Checker:
     # -------------------------------------------------------------- calls
     def expr_Call(self, e: N.Call, exp):
         callee = e.callee
+        if e.labels and not (isinstance(callee, N.Name) and callee.name in self.structs):
+            self.err(e.labels[0], "Named values are only for structures.",
+                     "For a function, give just the values, in order.", "FB251")
+            return None
         if isinstance(callee, N.Field):
             if isinstance(callee.obj, N.Name) and callee.obj.name in self.enums and self.lookup(callee.obj.name) is None:
                 et = self.enums[callee.obj.name]
@@ -1207,6 +1222,31 @@ class Checker:
                 if not self.can_default(st, set()):
                     self.err(e, f"'{name}()' needs its fields filled in.")
                 return st
+            # Keep expressions in source order; map fields to evaluated arguments.
+            if e.labels:
+                sources = [None] * len(st.fields)
+                for i, label in enumerate(e.labels):
+                    k = st.field_index(label.name)
+                    if k < 0:
+                        guess = did_you_mean(label.name, st.fields)
+                        self.err(label, f"A {name} has no field called '{label.name}'.",
+                                 f"Did you mean '{guess}'?" if guess else f"Fields: {', '.join(st.fields)}.",
+                                 "FB251", len(label.name))
+                        continue
+                    if sources[k] is not None:
+                        self.err(label, f"You gave '{label.name}' twice.",
+                                 "Give each field just once.", "FB251", len(label.name))
+                        continue
+                    sources[k] = i
+                    ft = st.field_types[k]
+                    self.check_expr(e.args[i], ft)
+                    e.args[i] = self.coerce(e.args[i], ft, f"the field '{label.name}'")
+                for k, src in enumerate(sources):
+                    if src is None and not self.can_default(st.field_types[k], set()):
+                        self.err(e, f"Give the field '{st.fields[k]}' a value.")
+                e.field_sources = sources
+                return st
+            e.field_sources = list(range(len(e.args)))
             if len(e.args) != len(st.fields):
                 self.err(e, f"A {name} has {len(st.fields)} field(s) ({', '.join(st.fields)}), but {len(e.args)} value(s) were given.",
                          f"Give one value per field, in order: {name}({', '.join(st.fields)})", "FB251", len(name))

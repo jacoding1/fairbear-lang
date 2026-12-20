@@ -1,0 +1,8 @@
+print "Your score is", 4 + 5, true
+print without newline "A", "B"
+print "!"
+print [1, 2], "🐻", min(1, 2)
+try:
+    print "not printed", to_number("oops")
+if it fails:
+    print "caught"

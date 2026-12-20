@@ -2,7 +2,7 @@
 
     use "shapes.farrin"      # or just  use "shapes"
 
-A used file is a toolbox: it may contain functions, structures, enums and
+A used file is a toolbox: it may contain functions, structures, enums, tests and
 its own `use` lines, but no loose instructions (those belong to the program
 that uses it). Paths are relative to the file that says `use`. Every file is
 loaded once, even if several files use it (or they use each other).
@@ -73,6 +73,7 @@ class Loader:
                         "FB302", "A file that is used by another file can only contain functions, "
                         "structures and enums.", s.line, s.col, 1,
                         "Move this instruction into the main program, or put it inside a function.")
+                main.tests.extend(sub.tests)
                 funcs += sub.functions
                 structs += sub.structs
                 enums += sub.enums

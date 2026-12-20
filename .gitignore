@@ -4,4 +4,6 @@ build/
 *.exe
 *.o
 *.obj
+*.egg-info/
+dist/
 .fairbear-cache/

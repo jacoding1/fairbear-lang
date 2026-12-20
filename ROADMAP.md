@@ -16,7 +16,7 @@ from their first `print "Hello"` to real apps, tools and games.
 
 ✅ done · 🔨 in progress · 📋 planned
 
-**Next up:** Small syntax improvements, then #6 tests in the language. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
+**Next up:** #13 browser playground, then #8 step-by-step execution. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
 
 ## Where it stands today (measured)
 
@@ -47,9 +47,9 @@ Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
   every job has a time limit. That found a Windows-only hang in `try` (MinGW GCC 15), now fixed.
 
 ## Milestone 2: Tools like Cargo
-6. 📋 **Tests in the language:** `test "adding works":` blocks with `expect total is 5`,
-   run by `fairbear test`. Failing tests show what was expected and what came out.
-7. 📋 **`fairbear fmt`:** one standard layout, so every Fairbear program looks familiar.
+6. ✅ **[Tests in the language](docs/testing.md):** `test "adding works":` blocks with `expect total is 5`,
+   run by `fairbear test`. Failing equality tests show expected and actual values.
+7. ✅ **[`fairbear fmt`](docs/formatting.md):** standard layout, with `--check` to preview changes.
 8. 📋 **Watch it run:** `fairbear run --steps` shows each line and the variables changing,
    so learners can see what the computer is doing.
 

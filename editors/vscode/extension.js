@@ -16,7 +16,9 @@ const reported = new Map();        // document uri -> Set of file uris it put pr
 const running = new Map();         // document uri -> child process of the latest check
 
 const BUILTIN_HELP = {
-  print: "**print** value — show something on the screen.\n\n`print without newline` keeps the cursor on the same line.",
+  test: '**test** "name": — run these checks with `fairbear test`.',
+  expect: "**expect** — check a condition, like `expect total is 5`.",
+  print: "**print** value — separate values with commas to show them with spaces.\n\n`print without newline` keeps the cursor on the same line.",
   ask: "**ask** \"question\" — wait for the user to type something; gives Text.\n\n`ask number \"...\"` gives a whole Number, `ask decimal \"...\"` a Decimal.",
   round: "**round(x)** — the nearest whole Number (halves round away from zero).",
   floor: "**floor(x)** — round a Decimal down to a whole Number.",

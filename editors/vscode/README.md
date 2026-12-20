@@ -19,5 +19,5 @@ The extension uses your Fairbear installation:
 
 ```
 npm run package
-code --install-extension fairbear-0.3.0.vsix
+code --install-extension fairbear-0.4.0.vsix
 ```

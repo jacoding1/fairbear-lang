@@ -20,6 +20,15 @@ jobs:
           python-version: "3.12"
       - name: Test suite (interpreter + native C)
         run: python tests/run_tests.py
+      - name: Language tests and formatting
+        run: |
+          python tests/language_test_checks.py
+          python tests/formatter_checks.py
+      - name: Installed wheel smoke test
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install .
+          python tests/release_checks.py
       - name: Memory safety (AddressSanitizer + UBSan) and fuzzing
         if: runner.os == 'Linux'
         run: |

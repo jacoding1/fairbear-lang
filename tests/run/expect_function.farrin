@@ -1,0 +1,6 @@
+function expect(value as Boolean):
+    print value
+
+expect(true)
+test "grouped condition":
+    expect (1 + 1) is 2

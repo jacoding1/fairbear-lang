@@ -1,0 +1,6 @@
+structure Pet:
+    name as Text
+    age as Number
+    tricks as list of Text
+
+print Pet(nmae: "Rex")

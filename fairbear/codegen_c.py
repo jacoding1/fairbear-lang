@@ -539,6 +539,28 @@ class CGen:
         self.ind -= 1
         self.emit("}")
 
+    def s_Expect(self, s: N.Expect):
+        mark = self.begin_stmt(s.line)
+        cond = s.cond
+        if isinstance(cond, N.Binary) and cond.op == "==":
+            # Keep both values for the diagnostic; never re-run a caller's expression.
+            actual = self.expr(cond.left)
+            expected = self.expr(cond.right)
+            self.emit(f"if (!fb_equal({actual}, {expected})) {{")
+            self.ind += 1
+            self.emit("FbBuf msg = {0, 0, 0};")
+            self.emit('fb_buf_puts(&msg, "Expected: ");')
+            self.emit(f"fb_fmt(&msg, {expected}, 1);")
+            self.emit('fb_buf_puts(&msg, "; actual: ");')
+            self.emit(f"fb_fmt(&msg, {actual}, 1);")
+            self.emit(f"fb_raise_n({s.line}, msg.p, msg.len);")
+            self.ind -= 1
+            self.emit("}")
+        else:
+            value = self.expr(cond)
+            self.emit(f'if (!FB_B({value})) fb_fail({s.line}, "Expected: true; actual: false");')
+        self.end_stmt(mark)
+
     def s_Fail(self, s: N.Fail):
         mark = self.begin_stmt(s.line)
         v = self.expr(s.value)
@@ -742,9 +764,15 @@ class CGen:
             st = e.struct_type
             if not args:
                 return self.set_temp(self.default(st), True, st)
-            t = self.set_temp(f"fb_struct_new(&T_{mangle(st.name)}, {len(args)})", True, st)
-            for k, a in enumerate(args):
-                self.emit(f"fb_init_field({t}, {k}, {a});")
+            t = self.set_temp(f"fb_struct_new(&T_{mangle(st.name)}, {len(st.fields)})", True, st)
+            for k, src in enumerate(e.field_sources):
+                ft = st.field_types[k]
+                if src is not None:
+                    self.emit(f"fb_init_field({t}, {k}, {args[src]});")
+                elif ft is TEXT:
+                    self.emit(f"fb_init_field({t}, {k}, {self.default(ft)});")
+                else:
+                    self.emit(f"FB_REC({t})->f[{k}] = {self.default(ft)};")
             return t
         if e.kind == "variant":
             et = e.enum_type

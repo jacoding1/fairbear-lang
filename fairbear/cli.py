@@ -409,8 +409,21 @@ def cmd_doctor(args) -> int:
 
 
 def cmd_test(args) -> int:
+    from .testing import cmd_test as run_tests
+    return run_tests(args)
+
+
+def cmd_fmt(args) -> int:
+    from .formatter import cmd_fmt as format_files
+    return format_files(args)
+
+
+def cmd_self_test(args) -> int:
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     runner = os.path.join(root, "tests", "run_tests.py")
+    if not os.path.isfile(runner):
+        print("The compiler tests need a source checkout. For your own tests, use fairbear test.", file=sys.stderr)
+        return 1
     extra = ["--asan"] if args.sanitize else []
     return subprocess.run([sys.executable, runner] + extra).returncode
 
@@ -458,9 +471,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     n.add_argument("name")
     n.set_defaults(fn=cmd_new)
     sub.add_parser("doctor", help="show what Fairbear can use on this computer").set_defaults(fn=cmd_doctor)
-    t = sub.add_parser("test", help="run Fairbear's own test suite")
-    t.add_argument("--sanitize", action="store_true")
-    t.set_defaults(fn=cmd_test)
+    t = add("test", cmd_test, "run test blocks in files or folders", file=False)
+    t.add_argument("files", nargs="*", help="files or folders (default: current folder)")
+    mode = t.add_mutually_exclusive_group()
+    mode.add_argument("--interpret", action="store_true", help="use the built-in interpreter")
+    mode.add_argument("--native", action="store_true", help="compile tests with a C compiler")
+    fmt = add("fmt", cmd_fmt, "format Fairbear files", file=False)
+    fmt.add_argument("files", nargs="*", help="files or folders (default: current folder)")
+    fmt.add_argument("--check", action="store_true", help="report changes without writing files")
+    suite = sub.add_parser("self-test", help="run the compiler's own tests from a source checkout")
+    suite.add_argument("--sanitize", action="store_true")
+    suite.set_defaults(fn=cmd_self_test)
     sub.add_parser("version", help="show the version").set_defaults(
         fn=lambda a: print(f"Fairbear {__version__}") or 0)
 

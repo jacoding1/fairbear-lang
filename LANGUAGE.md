@@ -11,6 +11,7 @@ really runs (the test suite checks them). Try them with `fairbear run`.
 print "Hello, world!"
 print 2 + 3
 print                                  # an empty line
+print "Your score is", 8 + 2      # Your score is 10
 print without newline "No line break "
 print "after this"
 ```
@@ -264,7 +265,12 @@ add "roll over" to rex.tricks
 print rex          # Pet(name: "Rex", age: 4, tricks: ["sit", "roll over"])
 
 let blank be a Pet                     # every field starts empty: "", 0, []
+let milo = Pet(age: 2, name: "Milo")   # named fields can be in any order
+print milo.name, milo.tricks           # Milo []
 ```
+
+Give all the values in order, or name each value you give. Omitted named fields
+start with their usual defaults. Expressions run left to right as written.
 
 ## 12. Enums and match: one of several kinds
 

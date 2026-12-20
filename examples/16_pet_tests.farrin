@@ -1,0 +1,19 @@
+# Run normally to meet Milo. Run with fairbear test to check the birthday rule.
+structure Pet:
+    name as Text
+    age as Number
+
+function birthday(pet as Pet) -> Pet:
+    increase pet.age by 1
+    return pet
+
+let milo = Pet(age: 2, name: "Milo")
+print milo.name, "is now", birthday(milo).age
+
+test "A birthday adds one year":
+    let dog = Pet(name: "Rex", age: 3)
+    expect birthday(dog).age is 4
+    expect dog.age is 3
+
+test "A new kitten starts at zero":
+    expect Pet(name: "Lily").age is 0

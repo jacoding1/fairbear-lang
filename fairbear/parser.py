@@ -49,6 +49,7 @@ class Parser:
     def __init__(self, tokens: List[Token]):
         self.toks = tokens
         self.i = 0
+        self.in_test = False
 
     # ------------------------------------------------------------ helpers
     @property
@@ -137,6 +138,7 @@ class Parser:
     # ------------------------------------------------------------ program
     def parse_program(self) -> N.Program:
         funcs, structs, enums, main, uses = [], [], [], [], []
+        tests = []
         program_tok = None
         loose: List[N.Stmt] = []
         while self.tok.kind != "EOF":
@@ -160,6 +162,14 @@ class Parser:
                 structs.append(self.structure())
             elif t.is_word("enum"):
                 enums.append(self.enum())
+            elif t.is_word("test") and self.peek().kind == "STR":
+                self.next()
+                name = self.next()
+                if len(name.value) != 1 or not isinstance(name.value[0], str) or not name.value[0].strip():
+                    self.error('Give the test a plain, nonempty name, like `test "adding works":`.', tok=name)
+                self.in_test = True
+                tests.append(N.Test(t.line, t.col, name.value[0], self.block("test")))
+                self.in_test = False
             elif t.is_word("program"):
                 if program_tok:
                     self.error("There can only be one `program:` block.")
@@ -176,7 +186,7 @@ class Parser:
         if not program_tok:
             main = loose
         return N.Program(self.toks[0].line - self.toks[0].line % (1 << 20) + 1 if self.toks else 1,
-                         1, funcs, structs, enums, main, uses)
+                         1, funcs, structs, enums, main, uses, tests)
 
     def type_ref(self) -> N.TypeRef:
         t = self.tok
@@ -327,6 +337,13 @@ class Parser:
                 val = self.expression()
                 self.end_of_line()
                 return N.Fail(t.line, t.col, val)
+            if w == "test" and nxt.kind == "STR":
+                self.error("A `test` goes at the left edge of the file, not inside a block.")
+            if w == "expect" and not nxt.is_op("=") and (self.in_test or not nxt.is_op("(")):
+                self.next()
+                cond = self.condition()
+                self.end_of_line()
+                return N.Expect(t.line, t.col, cond)
             if w == "while":
                 self.next()
                 cond = self.condition()
@@ -471,6 +488,14 @@ class Parser:
         value = None
         if self.tok.kind not in ("NEWLINE", "EOF", "DEDENT"):
             value = self.expression()
+            if self.tok.is_op(","):
+                # Reuse interpolation: evaluate left to right before printing anything.
+                parts = [value]
+                while self.accept_op(","):
+                    if self.tok.kind in ("NEWLINE", "EOF", "DEDENT"):
+                        self.error("I expected another value after the comma.", "Remove the comma or add a value to print.")
+                    parts.extend([" ", self.expression()])
+                value = N.TextLit(t.line, t.col, parts)
         self.end_of_line()
         return N.Print(t.line, t.col, value, newline)
 
@@ -781,15 +806,23 @@ class Parser:
                 if not isinstance(e, (N.Name, N.Field)):
                     self.error("Only functions can be called with ( ).")
                 self.next()
-                args = []
+                args, labels = [], []
                 while not self.tok.is_op(")"):
+                    named = self.tok.kind == "NAME" and self.peek().is_op(":")
+                    if args and named != bool(labels):
+                        self.error("Please name every value or leave all the names out.",
+                                   'For example: Pet(name: "Rex", age: 3)')
+                    if named:
+                        label = self.next()
+                        self.next()  # colon
+                        labels.append(N.Name(label.line, label.col, label.value))
                     args.append(self.expression())
                     if not self.accept_op(","):
                         if not self.tok.is_op(")"):
                             self.error(f"I expected ',' or ')' but found {self.describe(self.tok)}.",
                                        "Separate the values you pass in with commas.")
                 self.next()
-                e = N.Call(e.line, e.col, e, args)
+                e = N.Call(e.line, e.col, e, args, labels)
             elif t.is_op("."):
                 self.next()
                 name = self.tok

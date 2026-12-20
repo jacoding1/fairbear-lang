@@ -1,0 +1,15 @@
+structure Pet:
+    name as Text
+    age as Number
+    tricks as list of Text
+
+function show(n as Number) -> Number:
+    print n
+    return n
+
+let dog = Pet(age: show(3), name: to_text(show(4)))
+add "sit" to dog.tricks
+print dog.name, dog.age, dog.tricks[1]
+let cat = Pet(name: "Milo")
+print cat.name, cat.age, length of cat.tricks
+print Pet(tricks: [], age: 1, name: "Rex").name

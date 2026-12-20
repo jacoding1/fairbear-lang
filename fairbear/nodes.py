@@ -98,6 +98,7 @@ class Binary(Expr):
 class Call(Expr):
     callee: Expr   # Name or Field (Enum.Variant)
     args: List[Expr]
+    labels: List[Name] = field(default_factory=list)
     # checker: kind = "func" | "struct" | "variant" | "builtin"
 
 
@@ -231,6 +232,11 @@ class Try(Stmt):
 
 
 @dataclass
+class Expect(Stmt):
+    cond: Expr
+
+
+@dataclass
 class Fail(Stmt):
     value: Expr                     # the problem, as Text
 
@@ -303,9 +309,16 @@ class Use(Node):
 
 
 @dataclass
+class Test(Node):
+    name: str
+    body: List[Stmt]
+
+
+@dataclass
 class Program(Node):
     functions: List[FuncDef]
     structs: List[StructDef]
     enums: List[EnumDef]
     main: List[Stmt]
     uses: List[Use] = field(default_factory=list)
+    tests: List[Test] = field(default_factory=list)

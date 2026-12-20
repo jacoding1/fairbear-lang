@@ -13,6 +13,8 @@
         { "include": "#use" },
         { "include": "#number" },
         { "include": "#constant" },
+        { "match": "^\\s*(test|expect)\\b(?=\\s)", "captures": { "1": { "name": "keyword.control.fairbear" } } },
+        { "match": "(?<=[(,])\\s*([A-Za-z_]\\w*)(?=\\s*:)", "captures": { "1": { "name": "variable.parameter.fairbear" } } },
         { "include": "#keyword-control" },
         { "include": "#keyword-declaration" },
         { "include": "#keyword-operator" },

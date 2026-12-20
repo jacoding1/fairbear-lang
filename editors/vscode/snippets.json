@@ -41,6 +41,11 @@
     ],
     "description": "Visit each item with its position, starting at 1"
   },
+  "test block": {
+    "prefix": "test",
+    "body": ["test \"${1:adding works}\":", "\texpect ${2:2 + 2} is ${3:4}"],
+    "description": "Write a check to run with fairbear test"
+  },
   "for each": {
     "prefix": "foreach",
     "body": [

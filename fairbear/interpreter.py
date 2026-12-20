@@ -556,6 +556,16 @@ class Interpreter:
         finally:
             self.problems.pop()
 
+    def s_Expect(self, s: N.Expect, f):
+        cond = s.cond
+        if isinstance(cond, N.Binary) and cond.op == "==":
+            actual = self.eval(cond.left, f)
+            expected = self.eval(cond.right, f)
+            if actual != expected:
+                self.fail(s, f"Expected: {fmt(expected, True)}; actual: {fmt(actual, True)}")
+        elif not self.eval(cond, f):
+            self.fail(s, "Expected: true; actual: false")
+
     def s_Fail(self, s: N.Fail, f):
         self.fail(s, self.eval(s.value, f))
 
@@ -763,7 +773,8 @@ class Interpreter:
             st = e.struct_type
             if not args:
                 return self.default(st)
-            return FbRecord(st, [store(a) for a in args])
+            return FbRecord(st, [store(args[src]) if src is not None else self.default(ft)
+                                 for src, ft in zip(e.field_sources, st.field_types)])
         if kind == "variant":
             return FbVariant(e.enum_type, e.tag, tuple(store(a) for a in args))
         return self.builtin(e, e.builtin, args)

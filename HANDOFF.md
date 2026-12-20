@@ -9,7 +9,8 @@ Read this first when picking the project back up, whether you're a person or an 
 - **CI:** green on Windows, macOS, Linux, the security job and the VS Code grammar tests (commit `400d253`).
 
 - **Repo:** https://github.com/jacoding1/fairbear-lang (public, branch `main`).
-  Latest release: **v2.0.0**, a wheel plus the VS Code `.vsix`. Commits made since then haven't been released.
+  **v2.1.0** adds named fields, comma-separated printing, `fairbear test` and `fairbear fmt`.
+  See [release notes](docs/release-2.1.0.md) and `examples/16_pet_tests.farrin`.
 - **Milestone 1 (Real programs):** complete. Smarter types, dictionaries,
   `try`/`if it fails`/`fail`, files and the system, and the text toolkit.
   See `examples/15_shopping_list.farrin` for `replace` and `for each item at position in items:`.
@@ -73,17 +74,12 @@ CI also runs the suite on Windows, macOS and Linux.
 
 ## Next steps (in order)
 
-1. **Small polish found while writing examples:** `print a, b`; named structure values
-   `Pet(name: "Rex")`.
-2. **`fairbear test`** with `test "...":` / `expect` blocks (ROADMAP #6), then `fairbear fmt` (#7).
-3. **Release v2.1.0:** new wheel + VS Code extension with try, dictionaries, files and the
-   text toolkit, with release notes aimed at beginners.
-4. **Playground** (ROADMAP #13): the interpreter in the browser via Pyodide, graphics on a canvas.
-5. **Real-beginner testing:** watch a kid use it; every confusing moment becomes a better
+1. **Playground** (ROADMAP #13): the interpreter in the browser via Pyodide, graphics on a canvas.
+2. **Step-by-step execution** (ROADMAP #8): show the line and variables changing.
+3. **Real-beginner testing:** watch a kid use it; every confusing moment becomes a better
    error message.
 
 ## Open questions for the owner
 
 - Dedication: would you like the README to honor your daughter by name (or an initial),
   and if so, how should it read?
-- When to cut v2.1.0: now that Milestone 1 is complete, or after the next tooling improvements?

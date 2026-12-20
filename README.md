@@ -26,6 +26,19 @@ repeat forever:
         print "Lower!"
 ```
 
+## Try the new tools
+
+[Meet Milo](examples/16_pet_tests.farrin) and check what happens on a birthday:
+
+```sh
+fairbear run examples/16_pet_tests.farrin
+fairbear test examples/16_pet_tests.farrin
+fairbear fmt --check examples/16_pet_tests.farrin
+```
+
+The first command runs the story. The second runs its tests instead. The third
+checks the layout without changing the file. Leave off `--check` to format it.
+
 ## Why Fairbear?
 
 |                         | Fairbear | Python | C |
@@ -92,7 +105,9 @@ python -m pip install ".[native]"  # also installs a C compiler (zig), so you ca
 | `fairbear new my_game` | start a new project folder |
 | `fairbear doctor` | show what Fairbear found on this computer |
 | `fairbear c game.farrin` | show the C code Fairbear writes |
-| `fairbear test` | run Fairbear's own test suite |
+| `fairbear test my.farrin` | run [tests](docs/testing.md) written with `test` and `expect` |
+| `fairbear fmt my.farrin` | [format](docs/formatting.md) a file; add `--check` to leave it unchanged |
+| `fairbear self-test` | run the compiler's own suite from a source checkout |
 
 If a C compiler is available (gcc, clang, Visual Studio, or zig), `run`
 compiles your program to native code and caches it. Otherwise it uses the
@@ -100,9 +115,9 @@ built-in interpreter. Both always give exactly the same results.
 
 ## Editor support (VS Code)
 
-Download `fairbear-0.3.0.vsix` from the [latest release](https://github.com/jacoding1/fairbear-lang/releases/latest)
+Download `fairbear-0.4.0.vsix` from the [latest release](https://github.com/jacoding1/fairbear-lang/releases/latest)
 and install it from the Extensions panel (`...` > *Install from VSIX*), or run
-`code --install-extension fairbear-0.3.0.vsix`. (To build it yourself: `cd editors/vscode && npm run package`.) You get:
+`code --install-extension fairbear-0.4.0.vsix`. (To build it yourself: `cd editors/vscode && npm run package`.) You get:
 
 - syntax colors (including code inside `{braces}` in text) and smart indentation after `:`
 - **friendly errors as you type**: the same messages and hints, underlined in your code
@@ -140,7 +155,7 @@ bounds-checked, and whole-number math is overflow-checked.
 ## Testing
 
 ```bash
-python tests/run_tests.py           # ~190 tests; every program runs in BOTH backends
+python tests/run_tests.py           # every program runs in BOTH backends
 python tests/run_tests.py --asan    # also under AddressSanitizer + UBSan (Linux/macOS)
 python tests/fuzz.py 200            # random programs: interpreter vs sanitized native
 python tests/security_checks.py     # strict warnings, static analyzer, hostile input
