@@ -65,8 +65,8 @@ Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
 12. 📋 **Constants:** `constant MAX_LIVES = 3` can never change by accident.
 
 ## Milestone 5: Anyone can try it
-13. 📋 **Fairbear Playground:** a web page where you type and press Run, graphics included,
-    with nothing to install and links you can share.
+13. 🔨 **[Fairbear Playground](playground/README.md):** offline editor, canvas, keyboard,
+    mouse, touch and sound work locally. Hosting and shareable program links remain.
 14. 📋 **Sprites and sound effects:** `picture("bear.png", x, y)`, `play_sound("jump.wav")`.
 
 ## Later (on purpose)

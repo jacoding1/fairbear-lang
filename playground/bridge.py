@@ -1,8 +1,10 @@
 # Runs only in Pyodide. The editor contents are data, never Python source.
 import io, os
-from js import emit, paint
+import asyncio
+from js import emit, paint, frameInput, tone
+from fairbear.graphics import KEYS, note_frequency
 from pyodide.ffi import to_js
-from time import monotonic
+
 from fairbear.parser import parse
 from fairbear.checker import check
 from fairbear.interpreter import Interpreter, ProgramExit
@@ -24,33 +26,35 @@ class Console:
         pass
 
 class Browser(Interpreter):
-    last_frame = 0.0
-
     def present(self):
         if hasattr(self, 'gfx'):
             s = self.gfx
             paint(s.w, s.h, to_js(s.buf))
-            self.last_frame = monotonic()
 
-    def gfx_builtin(self, e, name, args):
-        result = super().gfx_builtin(e, name, args)
-        if name == 'next_frame' and monotonic() - self.last_frame >= max(.05, len(self.gfx.buf)/32000000):
-            self.present()
-        return result
-
-    def builtin(self, e, name, args):
+    async def builtin(self, e, name, args):
         if name in ('read_file','write_file','read_lines','file_exists','append_to_file'):
             self.fail(e, 'File access is disabled in the playground.')
-        return super().builtin(e,name,args)
+        result = await super().builtin(e, name, args)
+        if name == 'next_frame':
+            self.present()
+            state = (await frameInput()).to_py()
+            self.keys = [key in state['keys'] for key in KEYS]
+            self.mouse[:3] = state['mouse']
+        elif name == 'wait' and args[0] > 0:
+            self.present()
+            await asyncio.sleep(min(3600, args[0]))
+        elif name in ('beep', 'play_note'):
+            tone(note_frequency(args[0]) if name == 'play_note' else args[0], args[1])
+        return result
 
-def main():
+async def main():
     try:
         program = parse(source, 0)
         if program.uses:
             raise ValueError('The playground runs one file. Remove the use line.')
         runner = Browser(check(program), out=Console(), inp=io.StringIO(answers))
         try:
-            runner.run()
+            await runner.run()
         finally:
             runner.present()
         return 'Finished'
@@ -63,5 +67,3 @@ def main():
     except ProgramExit as exc:
         return 'Exit ' + str(exc.code)
     return 'Error'
-
-main()

@@ -74,7 +74,8 @@ CI also runs the suite on Windows, macOS and Linux.
 
 ## Next steps (in order)
 
-1. **Playground** (ROADMAP #13): the interpreter in the browser via Pyodide, graphics on a canvas.
+1. **Playground** (ROADMAP #13): offline version works. Build with `python3 playground/build.py`;
+   see `playground/README.md` for both Chromium checks. Hosting and share links are still open.
 2. **Step-by-step execution** (ROADMAP #8): show the line and variables changing.
 3. **Real-beginner testing:** watch a kid use it; every confusing moment becomes a better
    error message.

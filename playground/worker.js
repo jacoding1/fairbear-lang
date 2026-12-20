@@ -14,7 +14,15 @@ self.paint = (width,height,rgb) => {
   }
   postMessage({width,height,pixels},[pixels.buffer]);
 };
+let resume, notes=0, since=0;
+self.frameInput = () => new Promise(resolve=>{resume=resolve;postMessage({frame:true})});
+self.tone = (frequency,seconds)=>{
+  const now=performance.now();
+  if(now-since>1000){since=now;notes=0}
+  if(++notes<=48 && frequency>0 && seconds>0)postMessage({frequency,seconds});
+};
 self.onmessage = async ({data}) => {
+  if(data.input){const next=resume;resume=null;next?.(data.input);return}
   try {
     const py = await loadPyodide({indexURL:'https://offline.invalid/'});
     py.FS.mkdir('fairbear');
@@ -22,6 +30,6 @@ self.onmessage = async ({data}) => {
     py.globals.set('source',data.code);
     py.globals.set('answers',data.answers);
     postMessage({status:'Running'});
-    postMessage({end:py.runPython(bridge)});
+    postMessage({end:await py.runPythonAsync(bridge+'\nawait main()')});
   } catch(e) {postMessage({text:String(e).slice(-2500),end:'Error'});}
 };

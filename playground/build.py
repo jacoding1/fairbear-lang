@@ -33,10 +33,13 @@ with tarfile.open(archive) as tar:
     assets = {n: base64.b64encode(get(n)).decode() for n in ['pyodide.asm.wasm','python_stdlib.zip','pyodide-lock.json']}
     modules = '__init__ checker diagnostics graphics interpreter lexer nodes parser types'.split()
     files = {n+'.py': read(root / 'fairbear' / (n+'.py')) for n in modules}
+    from cooperative import adapt
+    files['interpreter.py'] = adapt(files['interpreter.py'])
     worker = '\n'.join([get('pyodide.js').decode(), get('pyodide.asm.js').decode(),
         'const assets='+json.dumps(assets)+', files='+json.dumps(files)+', bridge='+json.dumps(read(here/'bridge.py'))+';',read(here/'worker.js')])
-page = read(here/'page.html').replace('LICENSE_TEXT',html.escape('\n\n'.join(map(read,licenses))))
-for token, name in [('TABLE','04_times_tables'),('SHOP','15_shopping_list')]:
+page = read(here/'page.html').replace('LIVE_CONTROLS',read(here/'controls.js')).replace('LICENSE_TEXT',html.escape('\n\n'.join(map(read,licenses))))
+for token, name in [('TABLE','04_times_tables'),('SHOP','15_shopping_list'),
+                    ('PIANO','14_piano'),('PAINT','13_paint'),('STARS','12_catch_the_stars')]:
     page = page.replace(token+'_SOURCE',json.dumps(read(root/'examples'/(name+'.farrin'))).replace('<',r'\u003c'))
 out = here/'index.html'
 out.write_text(page.replace('WORKER_SOURCE',worker.replace('<'+'/script',r'<\/script')),encoding='utf8')
