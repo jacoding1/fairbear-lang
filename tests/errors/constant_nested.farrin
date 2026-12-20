@@ -1,0 +1,2 @@
+constant scores = {"Ann": [1, 2]}
+set scores["Ann"][1] to 7

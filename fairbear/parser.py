@@ -23,7 +23,7 @@ FOREIGN_WORDS = {
     "elif": "Fairbear writes this as `else if`.",
     "elsif": "Fairbear writes this as `else if`.",
     "var": "Fairbear makes variables with `let`, like:  let score = 0",
-    "const": "Fairbear makes variables with `let`, like:  let score = 0",
+    "const": "Use `constant`, like:  constant MAX_LIVES = 3",
     "int": "Fairbear makes variables with `let`, like:  let score = 0",
     "class": "Fairbear groups values with `structure`.",
     "struct": "Fairbear groups values with `structure`.",
@@ -318,7 +318,7 @@ class Parser:
                 self.error(f"Fairbear doesn't use '{w}'.", FOREIGN_WORDS[w])
             if w == "use" and nxt.kind == "STR":
                 self.error("`use` lines go at the very left edge of the file, not inside a block.")
-            if w == "let":
+            if w == "let" or (w == "constant" and nxt.kind == "NAME"):
                 return self.let_stmt()
             if w == "set":
                 return self.set_stmt()
@@ -449,12 +449,17 @@ class Parser:
             if self.accept_op("="):
                 value = self.expression()
         elif self.tok.is_word("to"):
+            if t.value == "constant":
+                self.error("Use `=` with constant.", f"For example:  constant {name.value} = 5")
             self.error("Use `be` or `=` with let.", f"For example:  let {name.value} = 5   or   let {name.value} be 5")
         else:
             self.error(f"What should '{name.value}' start as?",
                        f"For example:  let {name.value} = 0   or   let {name.value} be a Number")
         self.end_of_line()
-        return N.Let(t.line, t.col, name.value, type_ref, value)
+        if t.value == "constant" and value is None:
+            self.error("A constant needs a starting value.",
+                       f"For example:  constant {name.value} = 3", name, "FB115")
+        return N.Let(t.line, t.col, str(name.value), type_ref, value, t.value == "constant")
 
     def is_type_start(self) -> bool:
         t = self.tok

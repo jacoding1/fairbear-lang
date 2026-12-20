@@ -25,6 +25,8 @@ const {pathToFileURL}=require('node:url');
  assert.deepEqual(await pixel(),[146,214,189,255]);
  await page.selectOption('#sample','Times tables');await run();assert.match(await output(),/12 x 7 = 84/);
  await page.selectOption('#sample','Shopping list');await run();assert.match(await output(),/4. tea/);
+ await run('constant N = 3\nprint N');assert.match(await output(),/3/);
+ await run('constant xs = [1]\nadd 2 to xs','Error');assert.match(await output(),/is a constant/);
  await run('print missing','Error');assert.match(await output(),/missing/);
  await run('print read_file("test")','Error');assert.match(await output(),/disabled/);
  await run('use "secret"','Error');assert.match(await output(),/one file/);

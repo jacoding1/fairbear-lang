@@ -37,7 +37,13 @@ def check(cli):
             path.write_text(formatted.replace("age is 4", "age is 9"), encoding="utf-8")
             failure = run("test", backend, path.name, code=1)
             assert "9" in failure and "4" in failure and "A birthday adds one year" in failure, failure
-        print("Installed CLI: format, run, passing and failing tests verified in both backends.")
+        path.write_text("constant MAX = 3\nlet lives = MAX\nprint lives\n", encoding="utf-8")
+        assert "FBW03" in run("check", "--warn", path.name)
+        for backend in ("--interpret", "--native"):
+            assert run("run", backend, path.name) == "3\n"
+        path.write_text("constant MAX = 3\nset MAX to 4\n", encoding="utf-8")
+        assert "FB214" in run("check", "--json", path.name, code=1)
+        print("Installed CLI: formatting, both backends, tests, constants and warnings verified.")
 
 
 if __name__ == "__main__":

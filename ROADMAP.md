@@ -16,7 +16,7 @@ from their first `print "Hello"` to real apps, tools and games.
 
 ✅ done · 🔨 in progress · 📋 planned
 
-**Next up:** Milestone 4. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
+**Next up:** Milestone 5, sprites and sound effects. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
 
 ## Native performance (Milestone 3)
 
@@ -74,9 +74,10 @@ and checks each output against C. `--quick` also checks the interpreter on small
     fewer reference-count updates, faster text building.
 
 ## Milestone 4: Safe like Rust
-11. 📋 **Warnings that teach:** unused variables, code that can never run, a `match` that
-    forgets a case, `set` on something never changed.
-12. 📋 **Constants:** `constant MAX_LIVES = 3` can never change by accident.
+11. ✅ **Warnings that teach:** `fairbear check --warn` explains unused values,
+    unreachable instructions, values that never change, and redundant `otherwise` cases.
+    Missing required `match` cases are still errors, even without warnings enabled.
+12. ✅ **Constants:** `constant MAX_LIVES = 3` can never change by accident.
 
 ## Milestone 5: Anyone can try it
 13. ✅ **[Fairbear Playground](playground/README.md):** offline editor, canvas, keyboard,

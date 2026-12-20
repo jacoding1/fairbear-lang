@@ -26,6 +26,7 @@ jobs:
           python tests/formatter_checks.py
           python tests/steps_checks.py
           python tests/native_speed_checks.py
+          python tests/warning_checks.py
       - name: Cross-check benchmark outputs
         if: runner.os == 'Linux'
         run: python benchmarks/run.py --quick

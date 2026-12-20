@@ -4,6 +4,11 @@
 
 **Readable like English. Fast like C. Kind when you make a mistake.**
 
+**In the 2.2 release candidate:** protect a value with `constant`, try
+`fairbear check --warn my_file.farrin` for learning hints, or follow a program
+with `fairbear run --steps my_file.farrin`. See [the trail mix example](examples/17_trail_mix.farrin)
+and [native performance measurements](ROADMAP.md#native-performance-milestone-3).
+
 Fairbear is a programming language for people who want to make things without
 fighting the computer: beginners, kids, and anyone who has tried to learn to
 code before and hit a wall. It reads almost like plain English, it explains

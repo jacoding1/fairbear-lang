@@ -1,0 +1,22 @@
+structure Bag:
+    items as list of Number
+
+function change(b as Bag) -> Bag:
+    constant EXTRA = 9
+    add EXTRA to b.items
+    return b
+
+constant BAG = Bag([1, 2])
+let copy = BAG
+set copy.items[1] to 8
+print BAG.items, copy.items, change(BAG).items
+constant RATE as Decimal = 2
+let constant = 3
+increase constant by 1
+print RATE * constant
+if true:
+    constant NAME = "Milo"
+    print NAME
+let NAME = 1
+increase NAME by 1
+print NAME

@@ -40,6 +40,8 @@ const CASES = [
   ["if age is at least 13 and not done:", "if", "keyword.control"],
   ["if age is at least 13 and not done:", "is at least", "keyword.operator.word"],
   ["if age is at least 13 and not done:", "and", "keyword.operator.word"],
+  ["constant MAX = 5", "constant", "storage.type"],
+  ["constant MAX = 5", "MAX", "variable.other.declaration"],
   ["let more = 5", "more", "variable.other.declaration", "keyword"],
   ["let a = 1", "a", "variable.other.declaration", "storage"],
   ["let p be a Point = Point(1, 2)", "a", "storage.type"],

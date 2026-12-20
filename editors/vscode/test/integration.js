@@ -102,6 +102,18 @@ exports.run = async function () {
   await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
   await vscode.window.showTextDocument(doc);
 
+  await vscode.workspace.getConfiguration("fairbear").update("warnings", true, vscode.ConfigurationTarget.Global);
+  const notePath = path.join(dir, "warnings.farrin");
+  fs.writeFileSync(notePath, "constant LIMIT = 3\nprint 1\n");
+  const noteDoc = await vscode.workspace.openTextDocument(notePath);
+  await vscode.window.showTextDocument(noteDoc);
+  const note = await waitFor(() => vscode.languages.getDiagnostics(noteDoc.uri)
+    .find(d => d.code === "FBW01"), "an unused constant warning");
+  check("a suggestion is a warning, not an error", () =>
+    assert.strictEqual(note.severity, vscode.DiagnosticSeverity.Warning));
+  await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+  await vscode.window.showTextDocument(doc);
+
   let failed = 0;
   for (const [name, fn] of results) {
     try {

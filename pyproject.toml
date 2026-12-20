@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fairbear"
-version = "2.1.0"
+version = "2.2.0rc1"
 description = "A programming language that reads like English and runs like C."
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -1,0 +1,13 @@
+# Change your own snack bag without changing the recipe.
+constant RECIPE = ["raisins", "seeds"]
+let my_bag = RECIPE
+add "chocolate" to my_bag
+print "Recipe:", RECIPE
+print "My bag:", my_bag
+
+test "The recipe stays the same":
+    constant recipe = ["raisins", "seeds"]
+    let bag = recipe
+    add "chocolate" to bag
+    expect length of recipe is 2
+    expect length of bag is 3

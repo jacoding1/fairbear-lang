@@ -16,6 +16,7 @@ const reported = new Map();        // document uri -> Set of file uris it put pr
 const running = new Map();         // document uri -> child process of the latest check
 
 const BUILTIN_HELP = {
+  constant: "**constant** MAX = 3 — give a value a name that cannot be changed. Use `let` for a changeable copy.",
   test: '**test** "name": — run these checks with `fairbear test`.',
   expect: "**expect** — check a condition, like `expect total is 5`.",
   print: "**print** value — separate values with commas to show them with spaces.\n\n`print without newline` keeps the cursor on the same line.",
@@ -117,7 +118,8 @@ function toDiagnostic(p) {
   const col = Math.max(0, (p.col || 1) - 1);
   const range = new vscode.Range(line, col, line, col + Math.max(1, p.length || 1));
   const text = p.hint ? `${p.message}\nHint: ${p.hint}` : p.message;
-  const d = new vscode.Diagnostic(range, text, vscode.DiagnosticSeverity.Error);
+  const d = new vscode.Diagnostic(range, text, p.severity === "warning"
+    ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error);
   d.source = "Fairbear";
   if (p.code) d.code = p.code;
   return d;
@@ -129,7 +131,7 @@ function check(doc) {
   const previous = running.get(key);
   if (previous) previous.kill();
   const [cmd, ...pre] = fairbearCommand();
-  const args = [...pre, "check", "--json", "--stdin", doc.fileName];
+  const args = [...pre, "check", "--json", "--stdin", ...(settings().get("warnings") ? ["--warn"] : []), doc.fileName];
   let child;
   try {
     child = cp.spawn(cmd, args, { cwd: path.dirname(doc.fileName), windowsHide: true });

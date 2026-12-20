@@ -82,7 +82,7 @@
           }
         },
         {
-          "match": "\\b(let|for each|for)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(let|constant|for each|for)\\s+([A-Za-z_]\\w*)",
           "captures": {
             "1": { "name": "storage.type.fairbear" },
             "2": { "name": "variable.other.declaration.fairbear" }

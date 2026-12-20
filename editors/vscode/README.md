@@ -1,5 +1,6 @@
 # Fairbear for VS Code
 
+- **Learning hints**: with Fairbear 2.2, turn on `fairbear.warnings` for optional suggestions. Try the `constant` snippet for values that should not change.
 - **Colors** for Fairbear code (`.farrin` files), including code inside `{braces}` in text.
 - **Friendly errors as you type**: the same messages and hints as `fairbear check`, underlined in your code.
 - **▶ Run** button in the top-right corner (or press **F5**).

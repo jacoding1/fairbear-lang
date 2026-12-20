@@ -43,6 +43,30 @@ let names = []
 add "Ann" to names       # now Fairbear knows: names is a list of Text
 ```
 
+### Constants
+
+Use `constant` when you want Fairbear to catch accidental changes. Give it a starting
+value. Like `let`, the name belongs to the block where you made it.
+
+```fairbear
+constant MAX_LIVES = 3
+let lives = MAX_LIVES
+decrease lives by 1
+print lives, MAX_LIVES
+```
+
+This prints `2 3`. Trying `set MAX_LIVES to 4` is a mistake even inside `try`:
+Fairbear catches it before the program runs. This also protects items inside lists,
+dictionary entries and structure fields. Make a changeable copy with `let` instead.
+See `examples/17_trail_mix.farrin`.
+
+### Optional hints
+
+Run `fairbear check --warn my_file.farrin` for suggestions about unused values,
+code that cannot run, `let` values you could make constant and unnecessary `otherwise`
+blocks. A missing required match case is still an error. Start an intentionally unused
+name with `_` to skip variable hints. Warnings do not stop your program.
+
 ## 3. Kinds of values (types)
 
 | Type | Examples | Notes |

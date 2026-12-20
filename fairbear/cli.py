@@ -343,8 +343,17 @@ def cmd_c(args) -> int:
 def cmd_check(args) -> int:
     if args.json:
         return check_json(args)
-    _, path = front_end(args.file, args.expert)
-    print(f"{path}: no problems found.")
+    from .diagnostics import split_loc
+    sources = []
+    prog, path = front_end(args.file, args.expert, sources)
+    if args.warn and prog.warnings:
+        for note in prog.warnings:
+            idx, line = split_loc(note.line)
+            print(f"{sources[idx][0]}:{line}:{note.col}: warning {note.code}: {note.message}"
+                  f"\nHint: {note.hint}", file=sys.stderr)
+        print(f"{path}: no errors found.")
+    else:
+        print(f"{path}: no problems found.")
     return 0
 
 
@@ -360,7 +369,9 @@ def check_json(args) -> int:
     try:
         if source is None and not os.path.isfile(args.file):
             raise FairbearError("FB000", f"I can't find the file '{args.file}'.")
-        check(loader.load(args.file, source))
+        prog = check(loader.load(args.file, source))
+        if args.warn:
+            problems = prog.warnings
     except FairbearErrors as e:
         problems = e.errors
     except FairbearError as e:
@@ -373,8 +384,10 @@ def check_json(args) -> int:
         file = loader.paths[idx] if idx < len(loader.paths) else os.path.abspath(args.file)
         out.append({"file": os.path.abspath(file), "line": line, "col": p.col, "length": p.length,
                     "message": p.message, "hint": p.hint, "code": p.code})
+        if args.warn:
+            out[-1]["severity"] = "warning" if p.code.startswith("FBW") else "error"
     sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
-    return 1 if out else 0
+    return int(any(p.get("severity") != "warning" for p in out))
 
 
 HELLO = '''# Welcome to Fairbear!
@@ -471,6 +484,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     c = add("c", cmd_c, "write the generated C code")
     c.add_argument("-o", "--output")
     ck = add("check", cmd_check, "check a program for mistakes")
+    ck.add_argument("--warn", action="store_true", help="also show non-blocking suggestions")
     ck.add_argument("--json", action="store_true", help="print problems as JSON (for editors)")
     ck.add_argument("--stdin", action="store_true", help="with --json: read the program text from stdin")
     n = sub.add_parser("new", help="start a new project")

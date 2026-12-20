@@ -151,6 +151,9 @@ class Let(Stmt):
     name: str
     type_ref: Optional[TypeRef]
     value: Optional[Expr]
+    constant: bool = False
+    was_read: bool = field(default=False, init=False, repr=False, compare=False)
+    was_changed: bool = field(default=False, init=False, repr=False, compare=False)
 
 
 @dataclass
@@ -215,6 +218,7 @@ class Match(Stmt):
     subject: Expr
     cases: List[Tuple[Pattern, List[Stmt]]]
     otherwise: Optional[List[Stmt]]
+    exhaustive: bool = field(default=False, init=False, repr=False, compare=False)
 
 
 @dataclass
@@ -324,3 +328,4 @@ class Program(Node):
     main: List[Stmt]
     uses: List[Use] = field(default_factory=list)
     tests: List[Test] = field(default_factory=list)
+    warnings: list = field(default_factory=list, init=False, repr=False, compare=False)

@@ -1,4 +1,9 @@
 {
+  "constant": {
+    "prefix": "constant",
+    "body": ["constant ${1:MAX_LIVES} = ${2:3}"],
+    "description": "Name a value that cannot change"
+  },
   "if": {
     "prefix": "if",
     "body": [

@@ -17,7 +17,9 @@ Read this first when picking the project back up, whether you're a person or an 
 - **Security audit:** done. 11 findings were fixed (see SECURITY.md), and `tests/security_checks.py` runs in CI.
 - **Milestone 3:** native scalar locals, packed private Number lists, direct primitive stores,
   single-lookup dictionary increments and capacity-aware text append. See ROADMAP.md for results.
-  Next: Milestone 4, starting with non-fatal warnings for beginners.
+- **Milestone 4:** constants and optional `check --warn` suggestions (VS Code: `fairbear.warnings`).
+  Local 2.2.0rc1 build under `build/m4/`, extension 0.5.0 under `editors/vscode/`.
+  Run `python3 tests/warning_checks.py` and the installed CLI smoke test before shipping.
 
 ## The one rule
 
@@ -81,8 +83,9 @@ CI also runs the suite on Windows, macOS and Linux.
 1. **Playground** (#13) is on the `gh-pages` branch. Build with `python3 playground/build.py`;
    see `playground/README.md` for verification. Publish only the generated page and .nojekyll.
 2. **Step-by-step execution** (#8) works in the playground and source CLI, not the v2.1.0 wheel.
-   Package the CLI changes in the next release.
-3. **Real-beginner testing:** watch a kid use it; every confusing moment becomes a better
+   The local 2.2.0rc1 wheel includes stepping; it has not been published.
+3. **Next language feature:** sprites and sound effects (#14). Keep browser assets local.
+4. **Real-beginner testing:** watch a kid use it; every confusing moment becomes a better
    error message.
 
 ## Open questions for the owner

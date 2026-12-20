@@ -120,6 +120,8 @@ class FuncSig:
 class Checker:
     def __init__(self):
         self.errors: List[FairbearError] = []
+        self.warnings: List[FairbearError] = []
+        self.bindings: Dict[str, N.Let] = {}  # active local declarations; shadowing is forbidden
         self.structs: Dict[str, StructType] = {}
         self.enums: Dict[str, EnumType] = {}
         self.funcs: Dict[str, FuncSig] = {}
@@ -235,6 +237,7 @@ class Checker:
         prog.uses_window = self.uses_window
         prog.uses_sound = self.uses_sound
         prog.uses_args = self.uses_args
+        prog.warnings = sorted(self.warnings, key=lambda w: (w.line, w.col))
         return prog
 
     def type_name_taken(self, name: str, node) -> bool:
@@ -370,11 +373,36 @@ class Checker:
         return False
 
     # ----------------------------------------------------------- statements
+    def warn(self, node, code, message, hint):
+        if len(self.warnings) < MAX_ERRORS:
+            self.warnings.append(FairbearError(code, message, node.line, node.col, hint=hint))
+
     def check_block(self, body: List[N.Stmt], new_scope: bool = True, pre: Dict[str, Type] = None):
         if new_scope:
             self.scopes.append(dict(pre or {}))
+        declarations = []
+        finished = False
         for s in body:
+            if finished:
+                self.warn(s, "FBW02", "This instruction can never run.",
+                          "Move it before the instruction that leaves this block, or remove it.")
             self.check_stmt(s)
+            if isinstance(s, N.Let) and s.name not in self.bindings:
+                s.was_read = s.was_changed = False
+                self.bindings[s.name] = s
+                declarations.append((s, finished))
+            if not finished:
+                finished = isinstance(s, (N.Stop, N.Skip)) or self.always_returns([s])
+        for decl, dead in declarations:
+            del self.bindings[decl.name]
+            if dead or decl.name.startswith("_"):
+                continue
+            if not decl.was_read:
+                self.warn(decl, "FBW01", f"You never use the value of '{decl.name}'.",
+                          f"Try `print {decl.name}` to see its value, or check the spelling.")
+            elif not decl.constant and not decl.was_changed and decl.value is not None:
+                self.warn(decl, "FBW03", f"'{decl.name}' never changes.",
+                          "Use `constant` instead of `let` if you want to keep it that way.")
         if new_scope:
             self.scopes.pop()
 
@@ -443,6 +471,12 @@ class Checker:
                         f"Make it first with:  let {t.name} = ..."
                     self.err(t, f"There is no variable called '{t.name}' yet.", hint, "FB212")
                 return None
+            decl = self.bindings.get(t.name)
+            if decl is not None:
+                if decl.constant:
+                    self.err(t, f"'{t.name}' is a constant, so it can't be changed.",
+                             "Use `let` instead of `constant` if you need to change it.", "FB214")
+                decl.was_changed = True
             t.ty = ty
             t.kind = "var"
             return ty
@@ -651,6 +685,9 @@ class Checker:
                      "`match` works with enums, Numbers, Decimals, Text and Booleans.")
         s.subject_ty = t
         if s.otherwise is not None:
+            if s.exhaustive:
+                self.warn(s, "FBW04", "Every possible value already has a `when` case.",
+                          "You can remove the `otherwise` block because it can never run.")
             self.check_block(s.otherwise)
 
     def literal_key(self, e):
@@ -919,6 +956,8 @@ class Checker:
     def expr_Name(self, e: N.Name, exp):
         t = self.lookup(e.name)
         if t is not None:
+            if e.name in self.bindings:
+                self.bindings[e.name].was_read = True
             e.kind = "var"
             return t
         v = self.resolve_variant(e, e.name, exp)
