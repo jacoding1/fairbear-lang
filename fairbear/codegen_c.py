@@ -80,6 +80,40 @@ def is_obj(t: Optional[Type]) -> bool:
     return t is not None and t.is_object
 
 
+# Storage, box and unbox operations at the boundary of the tagged runtime.
+SCALARS: Dict[Type, Tuple[str, str, str]] = {NUMBER: ("int64_t", "fb_num", "FB_N"), DECIMAL: ("double", "fb_dec", "FB_D"),
+           BOOLEAN: ("int", "fb_bool", "FB_B")}
+
+
+def packed_numbers(body):
+    """Only pack top-level empty Number lists that provably never escape.
+
+    Reject every use except append, length and iteration, including future AST
+    constructs. A second declaration is ambiguous even if in a different scope.
+    """
+    candidates = {s.name: s for s in body if isinstance(s, N.Let) and isinstance(s.ty, ListType)
+                  and s.ty.elem is NUMBER and isinstance(s.value, N.ListLit) and not s.value.items}
+    stack = [body]
+    seen = set()
+    while stack and candidates:
+        node = stack.pop()
+        if isinstance(node, (tuple, list)):
+            stack.extend(node)
+        elif isinstance(node, N.Node) and id(node) not in seen:
+            seen.add(id(node))
+            if isinstance(node, N.Let) and candidates.get(node.name) is not node:
+                candidates.pop(node.name, None)
+            if isinstance(node, N.Name):
+                candidates.pop(node.name, None)
+            for field, child in vars(node).items():
+                if isinstance(child, N.Name) and ((isinstance(node, N.AddTo) and field == "target")
+                        or (isinstance(node, N.ForEach) and field == "iterable")
+                        or (isinstance(node, N.Length) and field == "operand")):
+                    continue
+                stack.append(child)
+    return candidates
+
+
 class Scope:
     def __init__(self, kind: str, brk: str = "", cont: str = "", rb: str = ""):
         self.kind = kind            # "func" | "block" | "loop" | "try"
@@ -117,6 +151,8 @@ class CGen:
         self.scopes: List[Scope] = []
         self.temps: Optional[List[Tuple[str, bool]]] = None
         self.in_main = False
+        self.packed = {}
+        self.active_packed = set()
         self.keep_all = False       # function contains `try`: every variable goes on the root stack
         self.problems: List[str] = []   # C names of `the problem`, innermost last
 
@@ -172,7 +208,20 @@ class CGen:
         self.emit(f"{t} = {expr};")
         return t
 
+    def scalar(self, ty):
+        # setjmp requires the original address-taken, rooted representation.
+        return not self.keep_all and ty in SCALARS
+
+    def bind(self, name, ty, value):
+        if self.scalar(ty):
+            self.emit(f"{name} = {SCALARS[ty][2]}({value});")
+        else:
+            self.emit(f"fb_assign(&{name}, {value});")
+
     def declare_var(self, cname: str, ty: Type):
+        if self.scalar(ty):
+            self.emit(f"{SCALARS[ty][0]} {cname} = 0;")
+            return
         self.emit(f"FbValue {cname} = {{0}};")
         if is_obj(ty) or self.keep_all:
             self.own(cname)
@@ -214,12 +263,16 @@ class CGen:
     def s_Let(self, s: N.Let):
         cname = "v_" + mangle(s.name)
         self.declare_var(cname, s.ty)
+        if self.packed.get(s.name) is s:
+            self.active_packed.add(s.name)
+            self.emit(f"{cname} = fb_numbers_new();")
+            return
         mark = self.begin_stmt(s.line)
         if s.value is None:
-            self.emit(f"fb_set_owned(&{cname}, {self.default(s.ty)});")
+            if not self.scalar(s.ty):
+                self.emit(f"fb_set_owned(&{cname}, {self.default(s.ty)});")
         else:
-            v = self.expr(s.value)
-            self.emit(f"fb_assign(&{cname}, {v});")
+            self.bind(cname, s.ty, self.expr(s.value))
         self.end_stmt(mark)
 
     def place(self, t: N.Expr, line: int, create: bool = False) -> str:
@@ -251,14 +304,61 @@ class CGen:
 
     def s_Assign(self, s: N.Assign):
         mark = self.begin_stmt(s.line)
+        target, rhs = s.target, s.value
+        # `increase counts[k] by amount`: lookup before amount (which can fail),
+        # copy only after arithmetic succeeds. Copy-on-write preserves entry order.
+        # Never collapse calls in an index: their side effects must still occur twice.
+        if (isinstance(target, N.Index) and target.ty is NUMBER and isinstance(target.obj, N.Name)
+                and isinstance(target.obj.ty, DictType) and isinstance(rhs, N.Binary)
+                and rhs.left is target and rhs.op in ("+", "-")
+                and (isinstance(target.index, (N.Name, N.IntLit)) or
+                     (isinstance(target.index, N.TextLit) and all(isinstance(p, str) for p in target.index.parts)))):
+            name = self.expr(target.obj)
+            key = self.expr(target.index)
+            pos = self.fresh("pos")
+            self.emit(f"int64_t {pos} = fb_dict_position({name}, {key}, {target.line});")
+            old = self.fresh("old")
+            self.emit(f"int64_t {old} = FB_N(FB_DICT({name})->vals[{pos}]);")
+            amount = self.expr(rhs.right)
+            op = "fb_add_i" if rhs.op == "+" else "fb_sub_i"
+            self.emit(f"{old} = {op}({old}, FB_N({amount}), {rhs.line});")
+            self.emit(f"fb_dict_mut(&{name})->vals[{pos}] = fb_num({old});")
+            self.end_stmt(mark)
+            return
+        if target.ty in SCALARS:
+            # Primitive slots cannot own references. Still resolve the destination
+            # after evaluating the RHS, and keep all copy-on-write/bounds checks.
+            value = self.expr(rhs)
+            if isinstance(target, N.Name):
+                self.bind("v_" + mangle(target.name), target.ty, value)
+            else:
+                slot = self.place(target, s.line, create=True)
+                self.emit(f"*{slot} = {value};")
+            self.end_stmt(mark)
+            return
+        if (isinstance(target, N.Name) and target.ty is TEXT and isinstance(rhs, N.Binary)
+                and rhs.op == "+" and isinstance(rhs.left, N.Name) and rhs.left.name == target.name):
+            suffix = self.expr(rhs.right)
+            self.emit(f"fb_text_append(&v_{mangle(target.name)}, {suffix});")
+            self.end_stmt(mark)
+            return
         o = self.owned_value(s.value)
         p = self.place(s.target, s.line, create=True)
         self.emit(f"fb_set_owned({p}, {o});")
         self.emit(f"{o} = fb_nothing();")      # handed over
         self.end_stmt(mark)
 
+    def is_packed(self, e):
+        return (isinstance(e, N.Name) and e.name in self.active_packed
+                and isinstance(e.ty, ListType) and e.ty.elem is NUMBER)
+
     def s_AddTo(self, s: N.AddTo):
         mark = self.begin_stmt(s.line)
+        if self.is_packed(s.target):
+            value = self.expr(s.value)
+            self.emit(f"fb_numbers_push(&{self.expr(s.target)}, FB_N({value}));")
+            self.end_stmt(mark)
+            return
         o = self.owned_value(s.value)
         p = self.place(s.target, s.line)
         self.emit(f"fb_list_push_owned({p}, {o});")
@@ -386,9 +486,7 @@ class CGen:
         a, b, i = self.fresh("a"), self.fresh("b"), self.fresh("i")
         var = "v_" + mangle(s.var)
         self.emit(f"{self.counter_type()} {a} = 0, {b} = 0, {i};")
-        self.emit(f"FbValue {var} = {{0}};")
-        if self.keep_all:
-            self.own(var)
+        self.declare_var(var, NUMBER)
         mark = self.begin_stmt(s.line)
         va = self.expr(s.start)
         self.emit(f"{a} = FB_N({va});")
@@ -399,7 +497,7 @@ class CGen:
         step = f"{i}--" if s.down else f"{i}++"
         self.emit(f"if ({a} {cmp} {b})")
         self.emit(f"for ({i} = {a};; {step})")
-        self.loop_body(sc, s.body, pre=lambda: self.emit(f"{var} = fb_num({i});"))
+        self.loop_body(sc, s.body, pre=lambda: self.bind(var, NUMBER, f"fb_num({i})"))
         self.emit(f"    if ({i} == {b}) break;")
         self.end_loop(sc)
 
@@ -409,29 +507,40 @@ class CGen:
         sc = self.loop_scope()
         it, i = self.fresh("it"), self.fresh("i")
         var = "v_" + mangle(s.var)
-        self.emit(f"FbValue {it} = {{0}};")
-        self.emit(f"FbValue {var} = {{0}};")
+        packed = self.is_packed(s.iterable)
         self.emit(f"{self.counter_type()} {i};")
-        self.own(it)
-        self.own(var)
+        if not packed:
+            self.emit(f"FbValue {it} = {{0}};")
+            self.own(it)
+        self.declare_var(var, s.elem_ty)
         if s.position:
             pos = "v_" + mangle(s.position)
             self.declare_var(pos, NUMBER)
-        mark = self.begin_stmt(s.line)
-        v = self.expr(s.iterable)
-        if s.iterable.ty is TEXT:
-            self.emit(f"{it} = fb_text_chars({v});")
-        elif isinstance(s.iterable.ty, DictType):
-            self.emit(f"{it} = fb_dict_list({v}, 0);")
+        if packed:
+            # Appends may realloc, but cannot change earlier items. Capture
+            # only the original length and reload the buffer on every pass.
+            v = self.expr(s.iterable)
+            limit = self.fresh("length")
+            self.emit(f"int64_t {limit} = FB_NUMBERS({v})->len;")
+            item = f"fb_num(FB_NUMBERS({v})->items[{i}])"
         else:
-            self.emit(f"fb_assign(&{it}, {v});")
-        self.end_stmt(mark)
-        self.emit(f"for ({i} = 0; {i} < FB_LIST({it})->len; {i}++)")
+            limit = f"FB_LIST({it})->len"
+            item = f"FB_LIST({it})->items[{i}]"
+            mark = self.begin_stmt(s.line)
+            v = self.expr(s.iterable)
+            if s.iterable.ty is TEXT:
+                self.emit(f"{it} = fb_text_chars({v});")
+            elif isinstance(s.iterable.ty, DictType):
+                self.emit(f"{it} = fb_dict_list({v}, 0);")
+            else:
+                self.emit(f"fb_assign(&{it}, {v});")
+            self.end_stmt(mark)
+        self.emit(f"for ({i} = 0; {i} < {limit}; {i}++)")
 
         def bind_item():
-            self.emit(f"fb_assign(&{var}, FB_LIST({it})->items[{i}]);")
+            self.bind(var, s.elem_ty, item)
             if s.position:
-                self.emit(f"{pos} = fb_num({i} + 1);")
+                self.bind(pos, NUMBER, f"fb_num({i} + 1)")
 
         self.loop_body(sc, s.body, pre=bind_item)
         self.end_loop(sc)
@@ -456,7 +565,7 @@ class CGen:
                     for k, (b, bt) in enumerate(zip(pat.binds, pat.bind_types)):
                         cname = "v_" + mangle(b)
                         self.declare_var(cname, bt)
-                        self.emit(f"fb_assign(&{cname}, fb_field({m}, {k}));")
+                        self.bind(cname, bt, f"fb_field({m}, {k})")
                 self.block(body, pre=binds)
                 self.emit("    break;")
             if s.otherwise is not None:
@@ -656,7 +765,8 @@ class CGen:
 
     def e_Name(self, e: N.Name):
         if e.kind == "var":
-            return "v_" + mangle(e.name)
+            name = "v_" + mangle(e.name)
+            return f"{SCALARS[e.ty][1]}({name})" if e.ty is not None and self.scalar(e.ty) else name
         return self.set_temp(f"fb_variant_new(&T_{mangle(e.enum_type.name)}, {e.tag}, 0)", True, e.ty)
 
     def e_Convert(self, e: N.Convert):
@@ -682,6 +792,8 @@ class CGen:
 
     def e_Length(self, e: N.Length):
         v = self.expr(e.operand)
+        if self.is_packed(e.operand):
+            return self.set_temp(f"fb_num(FB_NUMBERS({v})->len)", False, NUMBER)
         return self.set_temp(f"fb_num(fb_length({v}))", False, NUMBER)
 
     def e_Ask(self, e: N.Ask):
@@ -880,16 +992,22 @@ class CGen:
     # ---------------------------------------------------------- program
     def function(self, f: N.FuncDef):
         sig = self.prog.func_sigs[f.name]
-        params = ", ".join(f"FbValue v_{mangle(p.name)}" for p in f.params) or "void"
+        self.keep_all = has_try(f.body)
+        self.active_packed.clear()
+        self.packed = packed_numbers(f.body)
+        params = ", ".join(f"FbValue {'arg' if self.scalar(pt) else 'v'}_{mangle(p.name)}"
+                           for p, pt in zip(f.params, sig.params)) or "void"
         self.emit(f"static FbValue f_{mangle(f.name)}({params}) {{")
         self.ind += 1
         self.emit(f"fb_enter({c_string(f.name)}, {f.line});")
         self.scopes = []
-        self.keep_all = has_try(f.body)
         sc = self.open_scope("func")
         self.in_main = False
         for p, pt in zip(f.params, sig.params):
             cname = f"v_{mangle(p.name)}"
+            if self.scalar(pt):
+                self.declare_var(cname, pt)
+                self.bind(cname, pt, "arg_" + mangle(p.name))
             if is_obj(pt):
                 self.emit(f"fb_retain({cname});")
             if is_obj(pt) or self.keep_all:
@@ -908,6 +1026,8 @@ class CGen:
         self.ind += 1
         self.scopes = []
         self.keep_all = has_try(self.prog.main)
+        self.active_packed.clear()
+        self.packed = packed_numbers(self.prog.main)
         sc = self.open_scope("func")
         self.in_main = True
         for s in self.prog.main:

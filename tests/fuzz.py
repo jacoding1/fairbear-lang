@@ -296,6 +296,26 @@ class Gen:
         self.ind -= 1
 
     def program(self, size):
+        # Cross the packed-buffer growth boundary, keep aliases of text and
+        # dictionaries, and mutate the list during snapshot iteration.
+        count = self.r.randint(1, 65)
+        step = self.r.randint(-10, 10)
+        suffix = self.r.choice(KEYS)
+        self.emit("let samples = []")
+        self.emit('let label = "start"')
+        self.emit('let tally = {1: 0, 2: 0}')
+        self.emit(f"for j from 1 to {count}:")
+        self.emit(f"    add j * {step} to samples")
+        self.emit("    let old = label")
+        self.emit(f"    set label to label + {suffix}")
+        self.emit("    let keep = tally")
+        self.emit("    let bucket = 1 + j mod 2")
+        self.emit("    increase tally[bucket] by j")
+        self.emit("    print old, keep[bucket]")
+        self.emit("for each value at position in samples:")
+        self.emit("    add position to samples")
+        self.emit("    print value, length of samples")
+        self.emit("print label, tally")
         for _ in range(size):
             self.stmt()
         for t in TYPES:

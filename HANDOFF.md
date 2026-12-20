@@ -15,7 +15,9 @@ Read this first when picking the project back up, whether you're a person or an 
   `try`/`if it fails`/`fail`, files and the system, and the text toolkit.
   See `examples/15_shopping_list.farrin` for `replace` and `for each item at position in items:`.
 - **Security audit:** done. 11 findings were fixed (see SECURITY.md), and `tests/security_checks.py` runs in CI.
-- **Speed:** about 2× hand-written C and about 30× faster than Python on the benchmark in ROADMAP.md.
+- **Milestone 3:** native scalar locals, packed private Number lists, direct primitive stores,
+  single-lookup dictionary increments and capacity-aware text append. See ROADMAP.md for results.
+  Next: Milestone 4, starting with non-fatal warnings for beginners.
 
 ## The one rule
 
@@ -27,6 +29,8 @@ output, errors and pictures. Every test runs in both.
 
 ```bash
 python3 tests/run_tests.py --asan      # all program + error tests, both backends, ASan/UBSan, leak count
+python3 tests/native_speed_checks.py   # generated C fast paths and fallback
+python3 benchmarks/run.py --quick      # check all five workloads against C and Python
 python3 tests/fuzz.py 60               # random programs: interpreter vs sanitized native
 python3 tests/security_checks.py       # strict warnings, gcc -fanalyzer, hostile source, UTF-8, bandit
 cd editors/vscode && npm test          # grammar tests (integration: DISPLAY=:1 node test/run-integration.js)

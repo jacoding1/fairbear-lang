@@ -147,6 +147,7 @@ class Stmt(Node):
 
 @dataclass
 class Let(Stmt):
+    ty: object = field(init=False, repr=False, compare=False)
     name: str
     type_ref: Optional[TypeRef]
     value: Optional[Expr]
@@ -193,6 +194,7 @@ class ForRange(Stmt):
 
 @dataclass
 class ForEach(Stmt):
+    elem_ty: object = field(init=False, repr=False, compare=False)
     var: str
     iterable: Expr
     body: List[Stmt]

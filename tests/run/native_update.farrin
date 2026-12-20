@@ -1,0 +1,21 @@
+let d = {"a": 3}
+let old = d
+increase d["a"] by d["a"]
+print d["a"], old["a"]
+try:
+    increase d["missing"] by 1
+if it fails:
+    print the problem
+try:
+    increase d["a"] by 9223372036854775807
+if it fails:
+    print d["a"]
+let counts = {1: 2, 2: 7}
+for each key in counts:
+    increase counts[key] by counts[key]
+print counts[1], counts[2]
+function index() -> Number:
+    print "index"
+    return 1
+increase counts[index()] by 1
+print counts[1]

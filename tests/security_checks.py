@@ -18,7 +18,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLI = [sys.executable, os.path.join(ROOT, "fairbear.py")]
-PROGRAMS = ["tests/run/try_memory", "tests/run/dict_stress", "tests/run/files_and_system", "examples/13_paint"]
+PROGRAMS = ["tests/run/try_memory", "tests/run/dict_stress", "tests/run/files_and_system", "examples/13_paint",
+            "tests/run/native_append", "tests/run/native_packed", "tests/run/native_update"]
 # -Wclobbered stays on but isn't fatal: newer GCCs report inlined helper temporaries (fb_bool's `v`)
 # that are never read after a longjmp. Real cases are handled by design (see SECURITY.md #9).
 STRICT = ["-std=c11", "-O2", "-Wall", "-Wextra", "-Wformat=2", "-Werror", "-Wno-error=clobbered",
@@ -50,7 +51,8 @@ def main():
             r = subprocess.run([cc, "-std=c11", "-O1", "-fanalyzer", "-c", c, "-o", os.devnull],
                                capture_output=True, text=True, timeout=900)
             found = [ln for ln in r.stderr.splitlines() if "-Wanalyzer" in ln]
-            step(f"static analyzer: {prog}", not found, "\n".join(found))
+            step(f"static analyzer: {prog}", r.returncode == 0 and not found,
+                 r.stderr if r.returncode else "\n".join(found))
 
         hostile = {
             "deep brackets": "print " + "(" * 3000 + "1" + ")" * 3000,

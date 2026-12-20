@@ -1,0 +1,22 @@
+function extend(s as Text) -> Text:
+    set s to s + s
+    return s
+
+let s = "🐻"
+set s to s + "é"
+let other = s
+let d = {s: s}
+set s to s + s
+print s, other, d[other]
+set s to s + s
+print s, length of s
+print extend(s), s
+set s to s + ""
+let xs = ["🌲"]
+try:
+    set s to s + xs[2]
+if it fails:
+    print s
+repeat 8000 times:
+    set s to s + xs[1]
+print length of s, s[8008], d[other]

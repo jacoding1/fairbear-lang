@@ -16,17 +16,31 @@ from their first `print "Hello"` to real apps, tools and games.
 
 ✅ done · 🔨 in progress · 📋 planned
 
-**Next up:** Milestone 3. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
+**Next up:** Milestone 4. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
 
-## Where it stands today (measured)
+## Native performance (Milestone 3)
 
-Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
+Median milliseconds across five runs on Linux x86-64, GCC 13.3.0 `-O2`, Python 3.14.9.
+Before = `0d65c06`. Speedup compares the two Fairbear builds, **not** Fairbear against C.
 
-| | Time | Memory |
-|---|---|---|
-| Hand-written C (`gcc -O2`) | 0.03 s | 17 MB |
-| **Fairbear (native)** | **0.06 s** | 33 MB |
-| Python 3 | 1.88 s | 92 MB |
+| Workload | Iterations | Before | Now | Speedup | C | Python |
+|---|---:|---:|---:|---:|---:|---:|
+| Numbers | 20,000,000 | 140.706 | 135.182 | 1.04× | 120.172 | 1076.742 |
+| Lists | 2,000,000 | 34.450 | 11.153 | 3.09× | 12.580 | 186.717 |
+| Structures | 10,000,000 | 71.058 | 69.040 | 1.03× | 34.655 | 1388.097 |
+| Dictionaries | 3,000,000 | 70.494 | 43.064 | 1.64× | 7.373 | 328.168 |
+| Text | 50,000 | 852.536 | 4.185 | 203.71× | 1.152 | 35.853 |
+
+Text appends `"Fairbear"` repeatedly and measures the length after removing `a`.
+Reusing spare capacity avoids copying the whole prefix on each append. The list case
+builds and sums a private list of integers. Lists that escape still use ordinary storage.
+Small differences may be noise. The C dictionary uses a fixed table, and the C text
+reference counts non-`a` bytes directly. These are workload comparisons, not universal ratios.
+
+Reproduce with `python3 benchmarks/run.py --runs 5 --baseline /path/to/old/checkout`.
+The runner excludes compilation, includes process startup, warms up once, rotates run order
+and checks each output against C. `--quick` also checks the interpreter on small inputs.
+[Raw samples](benchmarks/m3-linux.json) include the exact outputs and environment.
 
 ## Milestone 1: Real programs
 1. ✅ **Smarter types:** `let names = []` works; the list's type is worked out from how it's used,
@@ -54,9 +68,9 @@ Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
    so learners can see what the computer is doing.
 
 ## Milestone 3: Fast like C
-9. 📋 **Benchmark suite:** numbers, text, lists, structures, dictionaries, vs. C and Python,
+9. ✅ **Benchmark suite:** numbers, text, lists, structures, dictionaries, vs. C and Python,
    with the results published here.
-10. 📋 **Speed work driven by the benchmarks:** plain machine numbers where the type is known,
+10. ✅ **Speed work driven by the benchmarks:** plain machine numbers where the type is known,
     fewer reference-count updates, faster text building.
 
 ## Milestone 4: Safe like Rust

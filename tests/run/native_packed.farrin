@@ -1,0 +1,22 @@
+function fill(n as Number) -> Number:
+    let xs = []
+    for i from 1 to n:
+        add i to xs
+    let total = 0
+    for each x at pos in xs:
+        add -1 to xs
+        if pos is 2:
+            skip
+        increase total by x
+    return total + length of xs
+
+print fill(1000)
+print fill(0)
+let xs = []
+add 5 to xs
+try:
+    for each value in xs:
+        add 7 to xs
+        fail "stop"
+if it fails:
+    print length of xs

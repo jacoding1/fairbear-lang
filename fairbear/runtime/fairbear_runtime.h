@@ -56,7 +56,7 @@
 #define FB_MAX_DEPTH 10000
 
 typedef enum { FB_K_NOTHING = 0, FB_K_NUM, FB_K_DEC, FB_K_BOOL, FB_K_OBJ } FbKind;
-typedef enum { FB_O_TEXT = 1, FB_O_LIST, FB_O_RECORD, FB_O_VARIANT, FB_O_DICT } FbObjKind;
+typedef enum { FB_O_TEXT = 1, FB_O_LIST, FB_O_RECORD, FB_O_VARIANT, FB_O_DICT, FB_O_NUMBERS } FbObjKind;
 
 typedef struct FbObj { int64_t rc; int kind; } FbObj;   /* rc < 0: immortal literal */
 typedef struct FbValue { int k; union { int64_t n; double d; int b; FbObj *o; } u; } FbValue;
@@ -69,7 +69,7 @@ typedef struct FbType {
     const int *arity;             /* enum only: values carried by each variant */
 } FbType;
 
-typedef struct FbText { FbObj h; int64_t len; int64_t chars; char data[1]; } FbText;
+typedef struct FbText { FbObj h; int64_t len, chars, cap; char data[1]; } FbText;
 typedef struct FbList { FbObj h; int64_t len, cap; FbValue *items; } FbList;
 typedef struct FbRecord { FbObj h; const FbType *type; int tag; int64_t n; FbValue f[1]; } FbRecord;
 /* dictionary: entries in the order they were added, plus a hash index of entry positions
@@ -291,7 +291,7 @@ static FbValue fb_text_n(const char *s, int64_t len) {
     FbText *t = (FbText *)fb_alloc(sizeof(FbText) + (size_t)len, FB_O_TEXT);
     if (len) memcpy(t->data, s, (size_t)len);
     t->data[len] = 0;
-    t->len = len;
+    t->cap = t->len = len;
     t->chars = fb_count_chars(t->data, len);
     return fb_obj(t);
 }
@@ -340,18 +340,51 @@ static FbValue fb_text_lit(const char *s, int64_t len) {
     return v;
 }
 
+/* Limit both the byte count and the allocation including the trailing NUL. */
+static int64_t fb_text_sum(int64_t a, int64_t b) {
+    if (a > INT64_MAX - b || (uint64_t)(a + b) > SIZE_MAX - sizeof(FbText)) fb_out_of_memory();
+    return a + b;
+}
+
 static FbValue fb_concat(FbValue a, FbValue b) {
     FbText *x = FB_TEXT(a), *y = FB_TEXT(b);
     FbText *t;
     if (y->len == 0) { fb_retain(a); return a; }
     if (x->len == 0) { fb_retain(b); return b; }
-    t = (FbText *)fb_alloc(sizeof(FbText) + (size_t)(x->len + y->len), FB_O_TEXT);
+    t = (FbText *)fb_alloc(sizeof(FbText) + (size_t)fb_text_sum(x->len, y->len), FB_O_TEXT);
     memcpy(t->data, x->data, (size_t)x->len);
     memcpy(t->data + x->len, y->data, (size_t)y->len);
-    t->len = x->len + y->len;
+    t->cap = t->len = x->len + y->len;
     t->data[t->len] = 0;
     t->chars = x->chars + y->chars;
     return fb_obj(t);
+}
+
+/* Only a simple variable can use this path. The suffix has already been
+ * evaluated, so failure cannot leave the destination partly updated. */
+static void fb_text_append(FbValue *dst, FbValue suffix) {
+    FbText *x = FB_TEXT(*dst), *y = FB_TEXT(suffix);
+    int self = x == y;
+    int64_t need;
+    if (!y->len) return;
+    if (x->h.rc != 1) {  /* includes immortal literals and shared dictionary keys */
+        fb_set_owned(dst, fb_concat(*dst, suffix));
+        return;
+    }
+    need = fb_text_sum(x->len, y->len);
+    if (need > x->cap) {
+        int64_t cap = need;
+        if (x->cap <= INT64_MAX / 2 && (uint64_t)x->cap <= (SIZE_MAX - sizeof(FbText)) / 2
+            && x->cap * 2 > need) cap = x->cap * 2;
+        x = (FbText *)fb_xrealloc(x, sizeof(FbText) + (size_t)cap);
+        x->cap = cap;
+        *dst = fb_obj(x);
+        if (self) y = x;
+    }
+    memcpy(x->data + x->len, y->data, (size_t)y->len);
+    x->chars += y->chars;
+    x->len = need;
+    x->data[need] = 0;
 }
 
 static int fb_text_cmp(FbValue a, FbValue b) {
@@ -581,6 +614,32 @@ static double fb_sqrt(double d, int line) {
 }
 
 /* --------------------------------------------------------------- lists */
+/* Private append-only Number lists never reach tagged list operations.
+ * Header and payload share a single allocation, released by fb_free's final free. */
+typedef struct FbNumbers { FbObj h; int64_t len, cap; int64_t items[]; } FbNumbers;
+#define FB_NUMBERS(v) ((FbNumbers *)(v).u.o)
+
+static FbValue fb_numbers_new(void) {
+    FbNumbers *a = (FbNumbers *)fb_alloc(sizeof(FbNumbers) + sizeof(int64_t), FB_O_NUMBERS);
+    a->len = 0;
+    a->cap = 1;
+    return fb_obj(a);
+}
+
+static inline void fb_numbers_push(FbValue *owner, int64_t value) {
+    FbNumbers *a = FB_NUMBERS(*owner);
+    if (a->len == a->cap) {
+        int64_t cap;
+        if ((uint64_t)a->cap > (SIZE_MAX - sizeof(FbNumbers)) / (2 * sizeof(int64_t)))
+            fb_out_of_memory();
+        cap = a->cap * 2;
+        a = (FbNumbers *)fb_xrealloc(a, sizeof(FbNumbers) + (size_t)cap * sizeof(int64_t));
+        a->cap = cap;
+        *owner = fb_obj(a);
+    }
+    a->items[a->len++] = value;
+}
+
 static FbValue fb_list_new(int64_t cap) {
     FbList *l = (FbList *)fb_alloc(sizeof(FbList), FB_O_LIST);
     l->len = 0;
@@ -758,11 +817,14 @@ static void fb_missing_key(FbValue key, int line) {
     fb_fail_quoted(line, "There is no %s in this dictionary.", key);
 }
 
-static inline FbValue fb_dict_get(FbValue v, FbValue key, int line) {     /* borrowed */
-    FbDict *d = FB_DICT(v);
-    int64_t pos = fb_dict_find(d, key);
+static inline int64_t fb_dict_position(FbValue v, FbValue key, int line) {
+    int64_t pos = fb_dict_find(FB_DICT(v), key);
     if (pos < 0) fb_missing_key(key, line);
-    return d->vals[pos];
+    return pos;
+}
+
+static inline FbValue fb_dict_get(FbValue v, FbValue key, int line) {     /* borrowed */
+    return FB_DICT(v)->vals[fb_dict_position(v, key, line)];
 }
 
 static int fb_dict_has(FbValue v, FbValue key) { return fb_dict_find(FB_DICT(v), key) >= 0; }

@@ -1,0 +1,5 @@
+let xs = []
+add 7 to xs
+let copy = xs
+set xs[1] to 42
+print copy, xs
