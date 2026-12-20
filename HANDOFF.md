@@ -74,9 +74,10 @@ CI also runs the suite on Windows, macOS and Linux.
 
 ## Next steps (in order)
 
-1. **Playground** (ROADMAP #13): offline version works. Build with `python3 playground/build.py`;
-   see `playground/README.md` for both Chromium checks. Hosting and share links are still open.
-2. **Step-by-step execution** (ROADMAP #8): show the line and variables changing.
+1. **Playground** (#13) is on the `gh-pages` branch. Build with `python3 playground/build.py`;
+   see `playground/README.md` for verification. Publish only the generated page and .nojekyll.
+2. **Step-by-step execution** (#8) works in the playground and source CLI, not the v2.1.0 wheel.
+   Package the CLI changes in the next release.
 3. **Real-beginner testing:** watch a kid use it; every confusing moment becomes a better
    error message.
 

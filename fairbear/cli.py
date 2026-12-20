@@ -129,7 +129,7 @@ def load(path: str) -> str:
         return data.decode("latin-1")
 
 
-def front_end(path: str, expert: bool):
+def front_end(path: str, expert: bool, sources=None):
     """Load (with every used file) + check. Returns the checked program, or
     exits with friendly errors."""
     if os.path.isdir(path) and os.path.exists(os.path.join(path, "main.farrin")):
@@ -144,6 +144,8 @@ def front_end(path: str, expert: bool):
     except FairbearError as e:
         show_problems([e], loader.files, None, expert)
         sys.exit(1)
+    if sources is not None:
+        sources.extend(loader.files)
     return prog, path
 
 
@@ -276,8 +278,9 @@ Then check with:  fairbear doctor"""
 
 # ---------------------------------------------------------------- commands --
 def cmd_run(args) -> int:
-    prog, path = front_end(args.file, args.expert)
-    mode = "interpret" if args.interpret else "native" if args.native else "auto"
+    sources = [] if args.steps else None
+    prog, path = front_end(args.file, args.expert, sources)
+    mode = "interpret" if args.interpret or args.steps else "native" if args.native else "auto"
     if mode != "interpret":
         exe = build_native_cached(prog, path, sanitize=args.sanitize)
         if exe:
@@ -287,7 +290,9 @@ def cmd_run(args) -> int:
             print(NO_COMPILER_HELP, file=sys.stderr)
             return 1
     try:
-        run_program(prog, args=list(args.program_args or []))
+        from .steps import terminal_steps
+        run_program(prog, args=list(args.program_args or []),
+                    before_statement=terminal_steps(sources) if args.steps else None)
     except ProgramExit as e:
         sys.stdout.flush()
         return e.code
@@ -455,6 +460,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     r = add("run", cmd_run, "run a program")
     g = r.add_mutually_exclusive_group()
     g.add_argument("--interpret", action="store_true", help="always use the built-in interpreter")
+    g.add_argument("--steps", action="store_true", help="show each statement and its variables before it runs")
     g.add_argument("--native", action="store_true", help="always compile with a C compiler")
     r.add_argument("--sanitize", action="store_true", help=argparse.SUPPRESS)
     r.add_argument("program_args", nargs=argparse.REMAINDER,

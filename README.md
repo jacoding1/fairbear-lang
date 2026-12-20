@@ -26,6 +26,12 @@ repeat forever:
         print "Lower!"
 ```
 
+## [Open the Fairbear Playground](https://jacoding1.github.io/fairbear-lang/)
+
+Choose **Count with me** and press **Step** to see the next instruction and its variables.
+**Next** executes the instruction; **Continue** runs the rest. **Share** makes a link
+containing your code, not your answers. Never put secrets in a shared program.
+
 ## Try the new tools
 
 [Meet Milo](examples/16_pet_tests.farrin) and check what happens on a birthday:
@@ -105,6 +111,7 @@ python -m pip install ".[native]"  # also installs a C compiler (zig), so you ca
 | `fairbear new my_game` | start a new project folder |
 | `fairbear doctor` | show what Fairbear found on this computer |
 | `fairbear c game.farrin` | show the C code Fairbear writes |
+| `fairbear run --steps my.farrin` | source checkout: Enter steps, c continues, q stops; noninteractive traces go to stderr |
 | `fairbear test my.farrin` | run [tests](docs/testing.md) written with `test` and `expect` |
 | `fairbear fmt my.farrin` | [format](docs/formatting.md) a file; add `--check` to leave it unchanged |
 | `fairbear self-test` | run the compiler's own suite from a source checkout |

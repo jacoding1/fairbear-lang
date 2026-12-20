@@ -16,7 +16,7 @@ from their first `print "Hello"` to real apps, tools and games.
 
 ✅ done · 🔨 in progress · 📋 planned
 
-**Next up:** #13 browser playground, then #8 step-by-step execution. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
+**Next up:** Milestone 3. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
 
 ## Where it stands today (measured)
 
@@ -50,7 +50,7 @@ Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
 6. ✅ **[Tests in the language](docs/testing.md):** `test "adding works":` blocks with `expect total is 5`,
    run by `fairbear test`. Failing equality tests show expected and actual values.
 7. ✅ **[`fairbear fmt`](docs/formatting.md):** standard layout, with `--check` to preview changes.
-8. 📋 **Watch it run:** `fairbear run --steps` shows each line and the variables changing,
+8. ✅ **Watch it run:** `fairbear run --steps` shows each line and the variables changing,
    so learners can see what the computer is doing.
 
 ## Milestone 3: Fast like C
@@ -65,8 +65,8 @@ Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
 12. 📋 **Constants:** `constant MAX_LIVES = 3` can never change by accident.
 
 ## Milestone 5: Anyone can try it
-13. 🔨 **[Fairbear Playground](playground/README.md):** offline editor, canvas, keyboard,
-    mouse, touch and sound work locally. Hosting and shareable program links remain.
+13. ✅ **[Fairbear Playground](playground/README.md):** offline editor, canvas, keyboard,
+    mouse, touch, sound, stepping and share links on [GitHub Pages](https://jacoding1.github.io/fairbear-lang/).
 14. 📋 **Sprites and sound effects:** `picture("bear.png", x, y)`, `play_sound("jump.wav")`.
 
 ## Later (on purpose)

@@ -1,7 +1,8 @@
 # Runs only in Pyodide. The editor contents are data, never Python source.
 import io, os
 import asyncio
-from js import emit, paint, frameInput, tone
+from js import emit, paint, frameInput, tone, pauseAt, stepping
+from fairbear.steps import variables
 from fairbear.graphics import KEYS, note_frequency
 from pyodide.ffi import to_js
 
@@ -26,6 +27,12 @@ class Console:
         pass
 
 class Browser(Interpreter):
+    async def exec_block(self, body, frame):
+        for stmt in body:
+            if self.stepping:
+                self.stepping = await pauseAt(stmt.line, variables(frame))
+            await getattr(self, 's_' + type(stmt).__name__)(stmt, frame)
+
     def present(self):
         if hasattr(self, 'gfx'):
             s = self.gfx
@@ -54,6 +61,7 @@ async def main():
             raise ValueError('The playground runs one file. Remove the use line.')
         runner = Browser(check(program), out=Console(), inp=io.StringIO(answers))
         try:
+            runner.stepping = stepping
             await runner.run()
         finally:
             runner.present()

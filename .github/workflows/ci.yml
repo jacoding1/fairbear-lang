@@ -24,6 +24,7 @@ jobs:
         run: |
           python tests/language_test_checks.py
           python tests/formatter_checks.py
+          python tests/steps_checks.py
       - name: Installed wheel smoke test
         if: runner.os == 'Linux'
         run: |

@@ -1,5 +1,12 @@
 # Security
 
+## Playground security review
+
+- The published app is static. Shared source is a URL fragment, readable by anyone with the link and potentially retained in history. The Input field is not shared. Opening a link never executes a program. Review it before choosing Run or Step.
+- Worker input is data, not Python or HTML. The browser uses a fresh worker per run; no file built-ins or `use`. The page uses a hash for its script, WebAssembly compilation permission, no script network connections, no referrer and no external scripts. The build checks downloaded archives and licenses against pinned hashes.
+- Watchdog: 30 seconds between frames or steps, suspended while waiting at a breakpoint. Output, input, share length, voice count and variable previews are bounded. There is **no hard memory quota**: a program can still exhaust browser memory. Use Stop for unexpected behavior. Browser protections do not apply to native or CLI programs; tracing can expose values in logs.
+- Regression checks: `node playground/security.cjs` (offline Chromium, sharing and isolation), `python3 tests/steps_checks.py` (CLI output and control characters), and the compiler checks below. These are targeted checks, not a comprehensive audit of Pyodide, Python or browser engines.
+
 ## Reporting a problem
 
 Please report security problems **privately** through GitHub: open the repository's

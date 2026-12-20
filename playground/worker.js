@@ -14,6 +14,8 @@ self.paint = (width,height,rgb) => {
   }
   postMessage({width,height,pixels},[pixels.buffer]);
 };
+let advance;
+self.pauseAt = (line,values) => new Promise(resolve=>{advance=resolve;postMessage({line,values})});
 let resume, notes=0, since=0;
 self.frameInput = () => new Promise(resolve=>{resume=resolve;postMessage({frame:true})});
 self.tone = (frequency,seconds)=>{
@@ -22,6 +24,8 @@ self.tone = (frequency,seconds)=>{
   if(++notes<=48 && frequency>0 && seconds>0)postMessage({frequency,seconds});
 };
 self.onmessage = async ({data}) => {
+  if('step' in data){const next=advance;advance=null;next?.(data.step);return}
+  self.stepping=!!data.stepping;
   if(data.input){const next=resume;resume=null;next?.(data.input);return}
   try {
     const py = await loadPyodide({indexURL:'https://offline.invalid/'});

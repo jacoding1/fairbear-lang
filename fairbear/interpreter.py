@@ -320,6 +320,7 @@ def fake_now():
 class Interpreter:
     def __init__(self, prog: N.Program, out=None, inp=None, args=None):
         self.prog = prog
+        self.before_statement = None
         # every Text is valid UTF-8: broken bytes in arguments become U+FFFD (like the C runtime)
         self.args = [a.encode("utf-8", "surrogateescape").decode("utf-8", "replace") for a in (args or [])]
         self.started = time.perf_counter()
@@ -398,6 +399,8 @@ class Interpreter:
     # ---------------------------------------------------------- statements
     def exec_block(self, body: List[N.Stmt], frame):
         for s in body:
+            if self.before_statement is not None:
+                self.before_statement(s, frame)
             getattr(self, "s_" + type(s).__name__)(s, frame)
 
     def s_Let(self, s: N.Let, f):
@@ -1045,9 +1048,10 @@ class Interpreter:
         raise AssertionError(name)
 
 
-def run_program(prog: N.Program, out=None, inp=None, args=None):
+def run_program(prog: N.Program, out=None, inp=None, args=None, before_statement=None):
     """Run in a thread with a big stack so deep (but finite) recursion works."""
     interp = Interpreter(prog, out, inp, args)
+    interp.before_statement = before_statement
     result = {}
 
     def target():
