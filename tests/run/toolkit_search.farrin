@@ -1,0 +1,16 @@
+let word = "é🐻banana"
+print find(word, "ana")
+print find(word, "A")
+print find("", "")
+print starts_with(word, "é🐻")
+print ends_with(word, "ana")
+print ends_with("é", "éé")
+print starts_with("", "")
+print replace(word, "ana", "!")
+print replace("🐻🐻a", "🐻", "")
+print replace("aaaaa", "aa", "🐻")
+try:
+    print replace(word, "", "!")
+if it fails:
+    print the problem
+print word

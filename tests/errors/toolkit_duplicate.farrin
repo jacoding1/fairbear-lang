@@ -1,0 +1,2 @@
+for each x at x in "hi":
+    print x

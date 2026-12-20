@@ -1,0 +1,13 @@
+for each letter at position in "é🐻Z":
+    if position is 2:
+        skip
+    print "{position}: {letter}"
+let scores = [7, 9]
+for each score at i in scores:
+    print i + score
+    set i to 99
+    add 4 to scores
+for each key at place in {"Z": 7, "A": 1}:
+    print "{place}: {key}"
+for each letter at position in "":
+    print position

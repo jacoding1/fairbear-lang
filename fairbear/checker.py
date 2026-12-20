@@ -32,6 +32,12 @@ BUILTINS = {
     "uppercase": "uppercase(text) makes every letter a capital",
     "lowercase": "lowercase(text) makes every letter small",
     "trim": "trim(text) removes spaces from both ends",
+    "find": "find(text, part) gives the first position or 0 if missing",
+    "replace": "replace(text, old, new) changes every match",
+    "starts_with": "starts_with(text, part) gives true or false",
+    "ends_with": "ends_with(text, part) gives true or false",
+    "piece": "piece(text, start, count) takes up to count characters starting at position start",
+    "characters": "characters(text) gives a list of individual characters",
     "split": "split(text, separator) cuts text into a list of Text",
     "join": "join(list, separator) glues a list of Text together",
     "decimals": "decimals(x, places) shows a number with exactly that many decimal places: decimals(3.5, 2) is \"3.50\"",
@@ -55,8 +61,14 @@ TYPE_HINTS = {
     "number": "Number", "decimal": "Decimal", "text": "Text",
 }
 
-# Files and the system: argument kinds (T = Text, a = anything, shown as Text, N = whole Number)
+# Text, files and the system: argument kinds (T = Text, a = anything, shown as Text, N = whole Number)
 SYS_BUILTINS = {
+    "characters": (["T"], "list of Text"),
+    "piece": (["T", "N", "N"], "Text"),
+    "ends_with": (["T", "T"], "Boolean"),
+    "starts_with": (["T", "T"], "Boolean"),
+    "replace": (["T", "T", "T"], "Text"),
+    "find": (["T", "T"], "Number"),
     "read_file": (["T"], "Text"), "read_lines": (["T"], "list of Text"),
     "write_file": (["T", "a"], "Nothing"), "append_to_file": (["T", "a"], "Nothing"),
     "file_exists": (["T"], "Boolean"), "arguments": ([], "list of Text"),
@@ -548,7 +560,14 @@ class Checker:
                      "To count, use:  for i from 1 to 10:")
         s.elem_ty = elem
         self.check_new_name(s, s.var)
-        self.loop_body(s.body, {s.var: elem})
+        names = {s.var: elem}
+        if s.position == s.var:
+            self.err(s, "Give the item and its position different names.",
+                     "For example:  for each score at place in scores:", "FB210")
+        elif s.position:
+            self.check_new_name(s, s.position)
+            names[s.position] = NUMBER
+        self.loop_body(s.body, names)
 
     def stmt_Match(self, s: N.Match):
         t = self.check_expr(s.subject)
@@ -1295,7 +1314,7 @@ class Checker:
     def sys_call(self, e: N.Call, name: str):
         kinds, ret = SYS_BUILTINS[name]
         rtype = {"Nothing": NOTHING, "Boolean": BOOLEAN, "Text": TEXT, "Decimal": DECIMAL,
-                 "list of Text": ListType(TEXT)}[ret]
+                 "Number": NUMBER, "list of Text": ListType(TEXT)}[ret]
         e.kind = "builtin"
         e.builtin = name
         if len(e.args) != len(kinds):

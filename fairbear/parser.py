@@ -513,10 +513,11 @@ class Parser:
         t = self.next()
         if self.accept_word("each"):
             var = self.expect_name("a name for each item")
+            position = self.expect_name("a name for the position").value if self.accept_word("at") else None
             if not self.accept_word("in"):
                 self.error("I expected `in` here.", "For example:  for each score in scores:")
             it = self.expression()
-            return N.ForEach(t.line, t.col, var.value, it, self.block("for each"))
+            return N.ForEach(t.line, t.col, var.value, it, self.block("for each"), position)
         var = self.expect_name("a counter name")
         if self.tok.is_word("in"):
             self.error("Fairbear writes this loop as `for each`.",

@@ -195,6 +195,7 @@ class ForEach(Stmt):
     var: str
     iterable: Expr
     body: List[Stmt]
+    position: Optional[str] = None
 
 
 @dataclass

@@ -376,12 +376,30 @@ if file_exists("save.txt"):
 | `power(a, b)` | `a` to the power `b` |
 | `to_number(text)`, `to_decimal(x)`, `to_text(x)` | conversions |
 | `uppercase(t)`, `lowercase(t)`, `trim(t)` | changed text |
+| `find(text, part)` | first matching position, or 0 if missing. An empty part matches at 1. |
+| `starts_with(text, part)`, `ends_with(text, part)` | true or false |
+| `replace(text, old, new)` | a copy with all non-overlapping matches changed, left to right. `old` cannot be empty. |
+| `piece(text, start, count)` | up to `count` characters from `start`. Stops at the end; starting past it gives `""`. Use `start` ≥ 1 and `count` ≥ 0. |
+| `characters(text)` | a list of single-character Text values |
 | `split(text, ",")` | a list of Text |
 | `join(list, ", ")` | one Text |
 | `keys(d)`, `values(d)` | a list of a dictionary's keys / values |
 | `rgb(r, g, b)` | a color as Text, like `"#ff8800"` |
 | `decimals(x, 2)` | Text with exactly 2 decimal places: `decimals(3.5, 2)` is `"3.50"` (halves round up, like `round`) |
 | `random number from 1 to 6` | a random whole Number |
+
+Text searches match capital and small letters exactly. Positions count Unicode code points,
+not bytes. Like `word[1]`, `find` and `piece` start counting at **1**. Add `at` to a
+`for each` loop to get the position in a text, list, or dictionary (in key insertion order).
+
+```fairbear
+let title = "🐻 Camp"
+print find(title, "C")            # 3
+print piece(title, 3, 4)          # Camp
+print replace(title, "Camp", "Club")
+for each letter at position in title:
+    print "{position}: {letter}"
+```
 
 Set the environment variable `FAIRBEAR_SEED` to get the same "random"
 numbers every run, which is useful for tests.

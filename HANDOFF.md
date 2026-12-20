@@ -10,8 +10,9 @@ Read this first when picking the project back up, whether you're a person or an 
 
 - **Repo:** https://github.com/jacoding1/fairbear-lang (public, branch `main`).
   Latest release: **v2.0.0**, a wheel plus the VS Code `.vsix`. Commits made since then haven't been released.
-- **Milestone 1 (Real programs):** 4 of 5 done. Done: smarter types, dictionaries,
-  `try`/`if it fails`/`fail`, files and the system. Not done: the text toolkit.
+- **Milestone 1 (Real programs):** complete. Smarter types, dictionaries,
+  `try`/`if it fails`/`fail`, files and the system, and the text toolkit.
+  See `examples/15_shopping_list.farrin` for `replace` and `for each item at position in items:`.
 - **Security audit:** done. 11 findings were fixed (see SECURITY.md), and `tests/security_checks.py` runs in CI.
 - **Speed:** about 2× hand-written C and about 30× faster than Python on the benchmark in ROADMAP.md.
 
@@ -72,19 +73,17 @@ CI also runs the suite on Windows, macOS and Linux.
 
 ## Next steps (in order)
 
-1. **Text toolkit** (ROADMAP #5): `replace`, `find`, `starts_with`, `ends_with`, a piece of a
-   text, characters, and the position in a `for each` loop. Add them as table entries like `SYS_BUILTINS`.
-2. **Small polish found while writing examples:** `print a, b`; named structure values
+1. **Small polish found while writing examples:** `print a, b`; named structure values
    `Pet(name: "Rex")`.
-3. **`fairbear test`** with `test "...":` / `expect` blocks (ROADMAP #6), then `fairbear fmt` (#7).
-4. **Release v2.1.0:** new wheel + VS Code extension with try, dictionaries, files and the
+2. **`fairbear test`** with `test "...":` / `expect` blocks (ROADMAP #6), then `fairbear fmt` (#7).
+3. **Release v2.1.0:** new wheel + VS Code extension with try, dictionaries, files and the
    text toolkit, with release notes aimed at beginners.
-5. **Playground** (ROADMAP #13): the interpreter in the browser via Pyodide, graphics on a canvas.
-6. **Real-beginner testing:** watch a kid use it; every confusing moment becomes a better
+4. **Playground** (ROADMAP #13): the interpreter in the browser via Pyodide, graphics on a canvas.
+5. **Real-beginner testing:** watch a kid use it; every confusing moment becomes a better
    error message.
 
 ## Open questions for the owner
 
 - Dedication: would you like the README to honor your daughter by name (or an initial),
   and if so, how should it read?
-- When to cut v2.1.0: after the text toolkit, or right now with try, dictionaries and files?
+- When to cut v2.1.0: now that Milestone 1 is complete, or after the next tooling improvements?

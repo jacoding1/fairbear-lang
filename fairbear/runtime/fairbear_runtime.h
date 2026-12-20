@@ -969,14 +969,58 @@ static int fb_equal(FbValue a, FbValue b) {
     }
 }
 
+/* UTF-8 is valid, so a nonempty match always begins at a character boundary. */
+static int64_t fb_match_offset(FbText *t, FbText *part, int64_t start) {
+    int64_t i;
+    for (i = start; i <= t->len - part->len; i++)
+        if (memcmp(t->data + i, part->data, (size_t)part->len) == 0) return i;
+    return -1;
+}
+
+static FbValue fb_piece(FbValue v, int64_t start, int64_t count, int line) {
+    FbText *t = FB_TEXT(v);
+    int64_t i = 0, first;
+    if (start < 1) fb_fail(line, "Positions start at 1. Give piece a starting position of 1 or more.");
+    if (count < 0) fb_fail(line, "Give piece a count of 0 or more.");
+    if (start > t->chars || !count) return fb_text_n("", 0);
+    while (--start) i += fb_utf8_len((unsigned char)t->data[i]);
+    first = i;
+    while (i < t->len && count-- > 0) i += fb_utf8_len((unsigned char)t->data[i]);
+    return fb_text_n(t->data + first, i - first);
+}
+
+static int64_t fb_find(FbValue v, FbValue part) {
+    FbText *t = FB_TEXT(v);
+    int64_t i = fb_match_offset(t, FB_TEXT(part), 0);
+    return i < 0 ? 0 : 1 + fb_count_chars(t->data, i);
+}
+
+static int fb_edge(FbValue v, FbValue part, int end) {
+    FbText *t = FB_TEXT(v), *p = FB_TEXT(part);
+    return p->len <= t->len && memcmp(t->data + (end ? t->len - p->len : 0),
+                                      p->data, (size_t)p->len) == 0;
+}
+
+static FbValue fb_replace(FbValue v, FbValue old, FbValue replacement, int line) {
+    FbText *t = FB_TEXT(v), *p = FB_TEXT(old), *r = FB_TEXT(replacement);
+    FbBuf b = {0, 0, 0};
+    int64_t start = 0, i;
+    FbValue result;
+    if (!p->len) fb_fail(line, "Give replace a non-empty text to look for.");
+    while ((i = fb_match_offset(t, p, start)) >= 0) {
+        fb_buf_put(&b, t->data + start, (size_t)(i - start));
+        fb_buf_put(&b, r->data, (size_t)r->len);
+        start = i + p->len;
+    }
+    fb_buf_put(&b, t->data + start, (size_t)(t->len - start));
+    result = fb_text_n(b.p ? b.p : "", (int64_t)b.len);
+    free(b.p);
+    return result;
+}
+
 static int fb_contains(FbValue hay, FbValue needle) {
     if (hay.u.o->kind == FB_O_TEXT) {
-        FbText *h = FB_TEXT(hay), *n = FB_TEXT(needle);
-        int64_t i;
-        if (n->len == 0) return 1;
-        for (i = 0; i + n->len <= h->len; i++)
-            if (memcmp(h->data + i, n->data, (size_t)n->len) == 0) return 1;
-        return 0;
+        return fb_match_offset(FB_TEXT(hay), FB_TEXT(needle), 0) >= 0;
     } else {
         FbList *l = FB_LIST(hay);
         int64_t i;

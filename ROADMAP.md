@@ -16,7 +16,7 @@ from their first `print "Hello"` to real apps, tools and games.
 
 ✅ done · 🔨 in progress · 📋 planned
 
-**Next up:** #5 the text toolkit, then a v2.1.0 release. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
+**Next up:** Small syntax improvements, then #6 tests in the language. Contributor status and handoff notes: [HANDOFF.md](HANDOFF.md).
 
 ## Where it stands today (measured)
 
@@ -37,8 +37,8 @@ Loop of 30 million steps + `fib(32)` + summing a 2-million-item list:
    and `fail "message"` to report your own. Every runtime error can be caught.
 4. ✅ **Files and the system:** `read_file`, `write_file`, `append_to_file`, `file_exists`,
    command-line `arguments`, `exit with code`, the date and time.
-5. 🔨 **Text toolkit (next):** `replace`, `find`, `starts_with`, `ends_with`, a piece of a text, characters,
-   and the position in a `for each` loop.
+5. ✅ **Text toolkit:** `replace`, `find`, `starts_with`, `ends_with`, `piece`, `characters`,
+   and optional positions with `for each item at position in items:`.
 
 ## Done along the way
 - ✅ **Security audit** (December 2026): 11 findings fixed, automated checks in CI, private

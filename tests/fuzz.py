@@ -102,6 +102,7 @@ class Gen:
         deep = d < 3
         if t == "N":
             opts = [lambda: self.small(), lambda: f"(length of ({self.expr('LN', d + 1)}))" if deep else "3",
+                    lambda: f'find({self.expr("T", d + 1)}, "x")' if deep else "1",
                     lambda: f"total({self.expr('LN', d + 1)})" if deep else "4",
                     lambda: f"({self.expr('N', d + 1)} + {self.expr('N', d + 1)})" if deep else "5",
                     lambda: f"({self.expr('N', d + 1)} * {self.small()})" if deep else "6",
@@ -116,6 +117,8 @@ class Gen:
                     lambda: f"join({self.expr('LT', d + 1)}, \"-\")" if deep else '"j"',
                     lambda: f"{self.expr('P', d + 1)}.tag" if deep else '"t"',
                     lambda: f"describe({self.expr('O', d + 1)})" if deep else '"d"',
+                    lambda: f'replace({self.expr("T", d + 1)}, "x", "🐻")' if deep else '"x"',
+                    lambda: f'piece({self.expr("T", d + 1)}, 2, {r.randint(0, 8)})' if deep else '"é"',
                     lambda: f"uppercase({self.expr('T', d + 1)})" if deep else '"U"']
         elif t == "LN":
             opts = [lambda: "[" + ", ".join(self.small() for _ in range(r.randint(1, 4))) + "]",
@@ -125,6 +128,7 @@ class Gen:
                     lambda: f"bump({self.expr('P', d + 1)}).b" if deep else "[4]"]
         elif t == "LT":
             opts = [lambda: "[" + ", ".join(r.choice(['"p"', '"q"', '"rr"']) for _ in range(r.randint(1, 3))) + "]",
+                    lambda: f"characters({self.expr('T', d + 1)})" if deep else '["é"]',
                     lambda: f"split({self.expr('T', d + 1)}, \",\")" if deep else '["s"]',
                     lambda: f"{self.expr('LT', d + 1)} + [\"c\"]" if deep else '["c"]',
                     lambda: f"keys({self.expr('D', d + 1)})" if deep else '["k"]']
@@ -191,7 +195,11 @@ class Gen:
         elif k == 10 and self.vars["LN"]:
             self.emit(f"{r.choice(['sort', 'reverse'])} {self.pick('LN')}")
         elif k == 11 and depth < 3:
-            self.emit(f"if {self.expr('N')} > {self.small()}:")
+            if r.random() < 0.5:
+                edge = r.choice(["starts_with", "ends_with"])
+                self.emit(f'if {edge}({self.expr("T")}, "x"):')
+            else:
+                self.emit(f"if {self.expr('N')} > {self.small()}:")
             self.block(depth)
             if r.random() < 0.5:
                 self.emit("else:")
@@ -200,12 +208,18 @@ class Gen:
             src = r.choice(["LN", "LT", "LP", "T", "D"])
             v = self.name()
             et = {"LN": "N", "LT": "T", "LP": "P", "T": "T", "D": "T"}[src]
-            self.emit(f"for each {v} in {self.expr(src)}:")
+            pos = self.name() if r.random() < 0.5 else None
+            suffix = f" at {pos}" if pos else ""
+            self.emit(f"for each {v}{suffix} in {self.expr(src)}:")
+            if pos:
+                self.vars["N"].append(pos)
             self.vars[et].append(v)
             self.loop += 1
             self.block(depth, loop_exits=True)
             self.loop -= 1
             self.vars[et].remove(v)
+            if pos:
+                self.vars["N"].remove(pos)
         elif k == 13 and depth < 3:
             self.emit(f"repeat {r.randint(0, 3)} times:")
             self.loop += 1

@@ -1,0 +1,5 @@
+# Turn a messy shopping note into a numbered list.
+let note = "- milk, - apples, - bread, - tea"
+let items = split(replace(note, "- ", ""), ", ")
+for each item at position in items:
+    print "{position}. {item}"

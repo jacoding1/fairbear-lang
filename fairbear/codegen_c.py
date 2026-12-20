@@ -414,6 +414,9 @@ class CGen:
         self.emit(f"{self.counter_type()} {i};")
         self.own(it)
         self.own(var)
+        if s.position:
+            pos = "v_" + mangle(s.position)
+            self.declare_var(pos, NUMBER)
         mark = self.begin_stmt(s.line)
         v = self.expr(s.iterable)
         if s.iterable.ty is TEXT:
@@ -424,7 +427,13 @@ class CGen:
             self.emit(f"fb_assign(&{it}, {v});")
         self.end_stmt(mark)
         self.emit(f"for ({i} = 0; {i} < FB_LIST({it})->len; {i}++)")
-        self.loop_body(sc, s.body, pre=lambda: self.emit(f"fb_assign(&{var}, FB_LIST({it})->items[{i}]);"))
+
+        def bind_item():
+            self.emit(f"fb_assign(&{var}, FB_LIST({it})->items[{i}]);")
+            if s.position:
+                self.emit(f"{pos} = fb_num({i} + 1);")
+
+        self.loop_body(sc, s.body, pre=bind_item)
         self.end_loop(sc)
 
     def s_Match(self, s: N.Match):
@@ -802,6 +811,16 @@ class CGen:
             return self.set_temp(f"fb_case({args[0]}, {1 if name == 'uppercase' else 0})", True, TEXT)
         if name == "trim":
             return self.set_temp(f"fb_trim({args[0]})", True, TEXT)
+        if name == "characters":
+            return self.set_temp(f"fb_text_chars({args[0]})", True, e.ty)
+        if name == "piece":
+            return self.set_temp(f"fb_piece({args[0]}, FB_N({args[1]}), FB_N({args[2]}), {line})", True, TEXT)
+        if name == "find":
+            return self.set_temp(f"fb_num(fb_find({args[0]}, {args[1]}))", False, NUMBER)
+        if name in ("starts_with", "ends_with"):
+            return self.set_temp(f"fb_bool(fb_edge({args[0]}, {args[1]}, {int(name == 'ends_with')}))", False, BOOLEAN)
+        if name == "replace":
+            return self.set_temp(f"fb_replace({args[0]}, {args[1]}, {args[2]}, {line})", True, TEXT)
         if name == "split":
             return self.set_temp(f"fb_split({args[0]}, {args[1]})", True, e.ty)
         if name == "decimals":

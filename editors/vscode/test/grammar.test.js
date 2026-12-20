@@ -44,6 +44,9 @@ const CASES = [
   ["let a = 1", "a", "variable.other.declaration", "storage"],
   ["let p be a Point = Point(1, 2)", "a", "storage.type"],
   ["repeat 3 times:", "repeat", "keyword.control"],
+  ["for each pet at place in pets:", "place", "variable.other.declaration"],
+  ...["characters", "piece", "replace", "find", "starts_with", "ends_with"].map(
+    name => [`print ${name}(word)`, name, "support.function.builtin"]),
   ["for each pet in pets:", "pets", "", "keyword"],
   ["print decimals(total, 2)", "decimals", "support.function.builtin"],
   ["print area(s)", "area", "entity.name.function.call"],

@@ -513,8 +513,10 @@ class Interpreter:
     def s_ForEach(self, s: N.ForEach, f):
         it = self.eval(s.iterable, f)
         items = list(it) if isinstance(it, str) else list(it.items)   # a dictionary gives its keys
-        for x in items:
+        for position, x in enumerate(items, 1):
             f[s.var] = store(x)
+            if s.position:
+                f[s.position] = position
             if not self.loop_body(s.body, f):
                 break
 
@@ -964,6 +966,25 @@ class Interpreter:
             return ascii_case(args[0], False)
         if name == "trim":
             return args[0].strip(WS)
+        if name == "characters":
+            return FbList(list(args[0]))
+        if name == "piece":
+            text, start, count = args
+            if start < 1:
+                self.fail(e, "Positions start at 1. Give piece a starting position of 1 or more.")
+            if count < 0:
+                self.fail(e, "Give piece a count of 0 or more.")
+            return text[start - 1:start - 1 + count]
+        if name == "find":
+            return args[0].find(args[1]) + 1
+        if name == "starts_with":
+            return args[0].startswith(args[1])
+        if name == "ends_with":
+            return args[0].endswith(args[1])
+        if name == "replace":
+            if not args[1]:
+                self.fail(e, "Give replace a non-empty text to look for.")
+            return args[0].replace(args[1], args[2])
         if name == "split":
             text, sep = args
             if sep == "":

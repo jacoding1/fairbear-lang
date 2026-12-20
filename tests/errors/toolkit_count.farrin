@@ -1,0 +1,1 @@
+print piece("bear", 1, 2.5)

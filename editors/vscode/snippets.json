@@ -33,6 +33,14 @@
     ],
     "description": "Count from one number to another"
   },
+  "for each with position": {
+    "prefix": "foreachat",
+    "body": [
+      "for each ${1:item} at ${2:position} in ${3:my_list}:",
+      "\t${0:print position}"
+    ],
+    "description": "Visit each item with its position, starting at 1"
+  },
   "for each": {
     "prefix": "foreach",
     "body": [

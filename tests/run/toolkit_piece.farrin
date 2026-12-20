@@ -1,0 +1,15 @@
+let word = "A🐻éZ"
+print piece(word, 2, 2)
+print piece(word, 3, 9223372036854775807)
+print length of piece(word, 9223372036854775807, 1)
+print length of piece(word, 2, 0)
+print join(characters(word), "|")
+print length of characters("")
+try:
+    print piece(word, 0, 1)
+if it fails:
+    print the problem
+try:
+    print piece(word, 1, -1)
+if it fails:
+    print the problem
