@@ -1,0 +1,5 @@
+let n = to_number(arguments()[1])
+let x = 42
+for i from 1 to n:
+    set x to (x * 31 + i) mod 1000003
+print x

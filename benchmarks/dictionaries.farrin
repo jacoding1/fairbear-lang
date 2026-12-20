@@ -1,0 +1,11 @@
+let n = to_number(arguments()[1])
+let counts = {0: 0}
+for i from 1 to 4095:
+    set counts[i] to 0
+for i from 1 to n:
+    let k = i mod 4096
+    increase counts[k] by i
+let total = 0
+for each k in counts:
+    increase total by counts[k] mod 997
+print total

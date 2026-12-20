@@ -1,0 +1,5 @@
+let n = to_number(arguments()[1])
+let text = ""
+repeat n times:
+    set text to text + "Fairbear"
+print length of replace(text, "a", "")

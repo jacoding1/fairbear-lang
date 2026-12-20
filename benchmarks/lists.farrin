@@ -1,0 +1,8 @@
+let n = to_number(arguments()[1])
+let xs = []
+for i from 1 to n:
+    add i to xs
+let total = 0
+for each x in xs:
+    increase total by x
+print total

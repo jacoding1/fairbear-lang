@@ -1,0 +1,10 @@
+let n = to_number(arguments()[1])
+structure Point:
+    x as Number
+    y as Number
+
+let p = Point(1, 2)
+for i from 1 to n:
+    increase p.x by i
+    increase p.y by p.x mod 97
+print p.x, p.y
